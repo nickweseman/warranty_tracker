@@ -28,27 +28,26 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   - **Instant OAuth revocation** (without affecting the static bearer token): run
     `DELETE FROM oauth_refresh_tokens; DELETE FROM oauth_codes;` against D1 `warranty-tracker-db`
     and/or rotate `OAUTH_SIGNING_SECRET` in Cloudflare Pages secrets.
-- **UI Polish Pass (2026-12-28)**: **Implemented, awaiting owner Edge/iPad verification**.
-  - Added Light/Dark theme toggle (persisted in `localStorage`, pre-paint init in `index.html`),
-    refined design system (`styles.css`), custom SVG icon set (`Icons.tsx`), color-coded status
-    pills, skeleton loading screen, bottom-right toast notifications (`ToastContainer.tsx`), styled
-    confirmation modals (`ConfirmModal.tsx`), `Escape`/backdrop-click modal dismissal, URL hash
-    routing for browser Back/Forward, persistent topbar `Capture` CTA, interactive KPI stat cards
-    + compact all-clear strip in Home, Sort + Tracked Value + collapsible filters in Vault,
-    edge-safe `Today` marker + legend in Coverage Timeline, drag-and-drop + `Ctrl+V` screenshot
-    paste in AI Capture, and drag-and-drop + image thumbnails in Evidence Vault.
-  - Verified with `npm run typecheck`, `npm test` (37/37), `npm run build`, and built-in headless
-    Chromium preview check (caught and fixed narrow-viewport topbar nav wrapping). Live Edge and
-    iPad Safari verification pending owner check.
+- **UI Polish Pass (2026-12-28)**: **Signed off** by owner on 2026-12-28 (implementation commit
+  `0578251`).
+  - Shipped Light/Dark theme toggle (`localStorage` + pre-paint init), refined design system
+    (`styles.css`), custom SVG icon set (`Icons.tsx`), color-coded status pills, skeleton loader,
+    toast notifications (`ToastContainer.tsx`), styled confirmation modals (`ConfirmModal.tsx`),
+    `Escape`/backdrop-click modal dismissal, URL hash routing for browser Back/Forward, topbar
+    `Capture` CTA, interactive KPI stat cards + all-clear strip in Home, Sort + Tracked Value +
+    collapsible filters in Vault, edge-safe `Today` marker + legend in Coverage Timeline,
+    drag-and-drop + `Ctrl+V` screenshot paste in AI Capture, drag-and-drop + image thumbnails in
+    Evidence Vault, and responsive mobile/iPad header layout.
+  - Verified with `npm run typecheck`, `npm test` (37/37), `npm run build`, built-in headless
+    Chromium preview check, and owner sign-off.
 - Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
   `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.
 
 ## Where work picks up next
 
-- Owner verification of the **UI Polish Pass** in Microsoft Edge (desktop) and iPad Safari (light
-  and dark themes, topbar/routing, Vault sorting/filters, AI Capture paste/drop, Evidence Vault
-  thumbnails).
+- All planned phases (**Phases 0–4**) and the **UI Polish Pass** are implemented, deployed, and
+  signed off. Ready for a fresh session for any new features or real-world usage tweaks.
 - Optional follow-up: forward a real order confirmation email to the private capture address to
   confirm end-to-end `warranty-tracker-inbox` → **Inbox** Needs Review → Vault approval.
 
