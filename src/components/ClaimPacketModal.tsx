@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { CheckIcon, CopyIcon, XIcon } from './Icons';
+import { useModalBehavior } from './uiHelpers';
 
 interface ClaimPacketModalProps {
   title: string;
@@ -33,6 +35,8 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
 export function ClaimPacketModal({ title, markdown, onClose }: ClaimPacketModalProps) {
   const [copied, setCopied] = useState(false);
 
+  useModalBehavior(true, onClose);
+
   async function handleCopy() {
     const ok = await copyTextToClipboard(markdown);
     if (ok) {
@@ -42,8 +46,14 @@ export function ClaimPacketModal({ title, markdown, onClose }: ClaimPacketModalP
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="modal-card">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="panel-header">
           <div>
             <h2>{title}</h2>
@@ -53,9 +63,11 @@ export function ClaimPacketModal({ title, markdown, onClose }: ClaimPacketModalP
           </div>
           <div className="row-actions">
             <button type="button" className="btn btn-primary" onClick={() => void handleCopy()}>
-              {copied ? '✓ Copied to Clipboard' : 'Copy LLM Claim Packet'}
+              {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+              {copied ? 'Copied to Clipboard' : 'Copy LLM Claim Packet'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
+              <XIcon size={15} />
               Close
             </button>
           </div>

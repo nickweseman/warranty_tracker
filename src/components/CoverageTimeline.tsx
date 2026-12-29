@@ -1,7 +1,4 @@
-import {
-  COVERAGE_KIND_SHORT,
-  diffDays,
-} from '../../shared/coverageEngine';
+import { COVERAGE_KIND_SHORT, diffDays } from '../../shared/coverageEngine';
 import type { CoverageLayer, CoverageLayerKind } from '../../shared/schemas';
 
 interface CoverageTimelineProps {
@@ -61,13 +58,21 @@ export function CoverageTimeline({
   const todayOffset = diffDays(minDate, todayIso);
   const todayPct = Math.max(0, Math.min(100, (todayOffset / totalSpan) * 100));
   const showTodayLine = todayOffset >= 0 && todayOffset <= totalSpan;
+  const todayTagAlign =
+    todayPct < 8
+      ? 'timeline-today-tag-left'
+      : todayPct > 92
+        ? 'timeline-today-tag-right'
+        : '';
+
+  const presentKinds = Array.from(new Set(sorted.map((l) => l.kind)));
 
   return (
     <div className="timeline-card">
       <div className="timeline-header">
         <div>
           <strong>Coverage Timeline</strong>
-          <span className="muted small">
+          <span className="muted small tabular-nums">
             {' '}
             · {minDate} → {maxDate}
           </span>
@@ -82,7 +87,7 @@ export function CoverageTimeline({
             style={{ left: `${todayPct}%` }}
             title={`Today (${todayIso})`}
           >
-            <span className="timeline-today-tag">Today</span>
+            <span className={`timeline-today-tag ${todayTagAlign}`}>Today</span>
           </div>
         )}
 
@@ -134,6 +139,15 @@ export function CoverageTimeline({
             </button>
           );
         })}
+      </div>
+
+      <div className="timeline-legend" aria-label="Coverage layer legend">
+        {presentKinds.map((kind) => (
+          <span key={kind} className="timeline-legend-item">
+            <span className={`timeline-swatch timeline-kind-${kind}`} />
+            {COVERAGE_KIND_SHORT[kind]}
+          </span>
+        ))}
       </div>
     </div>
   );

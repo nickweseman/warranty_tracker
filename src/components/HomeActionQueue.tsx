@@ -14,6 +14,7 @@ import type {
   RetailerPreset,
 } from '../../shared/schemas';
 import { copyTextToClipboard } from './ClaimPacketModal';
+import { CheckIcon, CopyIcon, PlusIcon, SparklesIcon } from './Icons';
 
 interface HomeActionQueueProps {
   items: ItemWithDetails[];
@@ -24,6 +25,11 @@ interface HomeActionQueueProps {
   onAiCapture: () => void;
   onOpenItem: (itemId: string) => void;
   onItemAction: (itemId: string, action: ItemAction) => Promise<void>;
+  onNotify?: (message: string, tone?: 'success' | 'info' | 'error') => void;
+}
+
+function scrollToSection(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export function HomeActionQueue({
@@ -35,6 +41,7 @@ export function HomeActionQueue({
   onAiCapture,
   onOpenItem,
   onItemAction,
+  onNotify,
 }: HomeActionQueueProps) {
   const queue = buildActionQueue(items, todayIso);
   const openClaims = items.filter((i) => i.status === 'claim_open');
@@ -56,7 +63,10 @@ export function HomeActionQueue({
     const ok = await copyTextToClipboard(md);
     if (ok) {
       setCopiedKey(entry.layer.id);
+      onNotify?.(`Copied Claim Packet for "${entry.item.name}"`);
       setTimeout(() => setCopiedKey((cur) => (cur === entry.layer.id ? null : cur)), 2000);
+    } else {
+      onNotify?.('Clipboard copy failed', 'error');
     }
   }
 
@@ -75,6 +85,7 @@ export function HomeActionQueue({
   function renderDeadlineRow(entry: ActionQueueEntry, urgent: boolean) {
     const { item, layer, daysRemaining } = entry;
     const isBusy = busyId === item.id;
+    const isCopied = copiedKey === layer.id;
     return (
       <article key={layer.id} className={`preset-card ${urgent ? 'card-urgent' : ''}`}>
         <div className="preset-card-head">
@@ -93,7 +104,8 @@ export function HomeActionQueue({
               <span className="pill">{COVERAGE_KIND_LABELS[layer.kind]}</span>
             </h3>
             <p className="muted small">
-              {item.merchantName} · {layer.providerName} · Ends <strong>{layer.endDate}</strong>
+              {item.merchantName} · {layer.providerName} · Ends{' '}
+              <strong className="tabular-nums">{layer.endDate}</strong>
             </p>
           </div>
           <div className="row-actions">
@@ -102,7 +114,8 @@ export function HomeActionQueue({
               className="btn btn-primary btn-small"
               onClick={() => void handleCopy(entry)}
             >
-              {copiedKey === layer.id ? '✓ Copied Packet' : 'Copy Claim Packet'}
+              {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+              {isCopied ? 'Copied Packet' : 'Copy Claim Packet'}
             </button>
             {layer.kind === 'merchant_return' && (
               <button
@@ -141,6 +154,12 @@ export function HomeActionQueue({
     );
   }
 
+  const clearSections: string[] = [];
+  if (queue.expiringSoon.length === 0) clearSections.push('nothing expiring ≤ 7d');
+  if (queue.next30Days.length === 0) clearSections.push('no 8–30d deadlines');
+  if (queue.awaitingRefund.length === 0) clearSections.push('no pending refunds');
+  if (queue.missingInfo.length === 0) clearSections.push('all claim readiness complete');
+
   return (
     <div className="detail-stack">
       <section className="panel">
@@ -149,15 +168,17 @@ export function HomeActionQueue({
             <h2>Action Queue</h2>
             <p className="muted small">
               Upcoming return windows, warranty deadlines, pending refunds, and missing claim
-              evidence ({todayIso}).
+              evidence (<span className="tabular-nums">{todayIso}</span>).
             </p>
           </div>
           <div className="row-actions">
             <button type="button" className="btn btn-primary" onClick={onAiCapture}>
-              AI Capture (Email / Receipt)
+              <SparklesIcon size={15} />
+              AI Capture
             </button>
             <button type="button" className="btn btn-secondary" onClick={onAddItem}>
-              + Manual Add
+              <PlusIcon size={15} />
+              Manual Add
             </button>
           </div>
         </div>
@@ -165,26 +186,58 @@ export function HomeActionQueue({
         {error && <div className="alert alert-error">{error}</div>}
 
         <div className="stat-grid">
-          <div className="stat-card">
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${
+              queue.expiringSoon.length > 0 ? 'stat-card-urgent' : 'stat-card-ok'
+            }`}
+            onClick={() => scrollToSection('queue-expiring-soon')}
+          >
             <span className="stat-label">Expiring ≤ 7d</span>
             <strong className="stat-value">{queue.expiringSoon.length}</strong>
-            <span className="muted small">Act or dismiss now</span>
-          </div>
-          <div className="stat-card">
+            <span className="muted small">
+              {queue.expiringSoon.length > 0 ? 'Act or dismiss now' : 'All clear'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${
+              queue.next30Days.length > 0 ? 'stat-card-warn' : 'stat-card-ok'
+            }`}
+            onClick={() => scrollToSection('queue-next-30')}
+          >
             <span className="stat-label">Next 30 Days</span>
             <strong className="stat-value">{queue.next30Days.length}</strong>
-            <span className="muted small">Upcoming deadlines</span>
-          </div>
-          <div className="stat-card">
+            <span className="muted small">
+              {queue.next30Days.length > 0 ? 'Upcoming deadlines' : 'No deadlines ahead'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${
+              queue.awaitingRefund.length > 0 ? 'stat-card-info' : 'stat-card-ok'
+            }`}
+            onClick={() => scrollToSection('queue-awaiting-refund')}
+          >
             <span className="stat-label">Awaiting Refund</span>
             <strong className="stat-value">{queue.awaitingRefund.length}</strong>
-            <span className="muted small">Returns in progress</span>
-          </div>
-          <div className="stat-card">
+            <span className="muted small">
+              {queue.awaitingRefund.length > 0 ? 'Returns in progress' : 'None pending'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`stat-card stat-card-interactive ${
+              queue.missingInfo.length > 0 ? 'stat-card-warn' : 'stat-card-ok'
+            }`}
+            onClick={() => scrollToSection('queue-missing-info')}
+          >
             <span className="stat-label">Missing Info</span>
             <strong className="stat-value">{queue.missingInfo.length}</strong>
-            <span className="muted small">Incomplete claim readiness</span>
-          </div>
+            <span className="muted small">
+              {queue.missingInfo.length > 0 ? 'Incomplete claim readiness' : 'Vault claim-ready'}
+            </span>
+          </button>
         </div>
       </section>
 
@@ -194,57 +247,70 @@ export function HomeActionQueue({
             <p style={{ marginTop: 0 }}>
               <strong>Your vault is empty.</strong>
             </p>
-            <p className="muted small" style={{ marginBottom: '1rem' }}>
+            <p className="muted small" style={{ marginBottom: '1.1rem' }}>
               Add your first online or in-person purchase to auto-calculate stacked return windows,
               manufacturer warranties, 3rd-party plans, and credit card extended warranties.
             </p>
-            <button type="button" className="btn btn-primary" onClick={onAddItem}>
-              + Add Your First Item
-            </button>
+            <div className="row-actions" style={{ justifyContent: 'center' }}>
+              <button type="button" className="btn btn-primary" onClick={onAiCapture}>
+                <SparklesIcon size={15} />
+                Capture from Email or Receipt
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={onAddItem}>
+                <PlusIcon size={15} />
+                Add Manually
+              </button>
+            </div>
           </div>
         </section>
       ) : (
         <>
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Expiring ≤ 7 Days ({queue.expiringSoon.length})</h2>
+          {clearSections.length > 0 && (
+            <div className="all-clear-strip">
+              <CheckIcon size={16} />
+              <span>
+                <strong>All clear:</strong> {clearSections.join(' · ')}.
+              </span>
             </div>
-            {queue.expiringSoon.length === 0 ? (
-              <p className="muted small">Nothing expiring in the next 7 days.</p>
-            ) : (
+          )}
+
+          {queue.expiringSoon.length > 0 && (
+            <section className="panel" id="queue-expiring-soon">
+              <div className="panel-header">
+                <h2>Expiring ≤ 7 Days ({queue.expiringSoon.length})</h2>
+              </div>
               <div className="card-list">
                 {queue.expiringSoon.map((e) => renderDeadlineRow(e, true))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Next 30 Days ({queue.next30Days.length})</h2>
-            </div>
-            {queue.next30Days.length === 0 ? (
-              <p className="muted small">No coverage windows expiring in 8–30 days.</p>
-            ) : (
+          {queue.next30Days.length > 0 && (
+            <section className="panel" id="queue-next-30">
+              <div className="panel-header">
+                <h2>Next 30 Days ({queue.next30Days.length})</h2>
+              </div>
               <div className="card-list">
                 {queue.next30Days.map((e) => renderDeadlineRow(e, false))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Awaiting Refund ({queue.awaitingRefund.length})</h2>
-            </div>
-            {queue.awaitingRefund.length === 0 ? (
-              <p className="muted small">No returns currently awaiting refund.</p>
-            ) : (
+          {queue.awaitingRefund.length > 0 && (
+            <section className="panel" id="queue-awaiting-refund">
+              <div className="panel-header">
+                <h2>Awaiting Refund ({queue.awaitingRefund.length})</h2>
+              </div>
               <div className="card-list">
                 {queue.awaitingRefund.map((item) => {
                   const opened = item.activeClaim?.openedDate ?? item.updatedAt.slice(0, 10);
                   const daysWaiting = Math.max(0, diffDays(opened, todayIso));
                   const overdue = daysWaiting >= 10;
                   return (
-                    <article key={item.id} className={`preset-card ${overdue ? 'card-urgent' : ''}`}>
+                    <article
+                      key={item.id}
+                      className={`preset-card ${overdue ? 'card-urgent' : ''}`}
+                    >
                       <div className="preset-card-head">
                         <div>
                           <h3>
@@ -261,12 +327,16 @@ export function HomeActionQueue({
                               </span>
                             )}
                             <span className={`pill ${overdue ? 'pill-urgent' : 'pill-warn'}`}>
-                              {overdue ? `Watchdog: ${daysWaiting}d pending` : `${daysWaiting}d pending`}
+                              {overdue
+                                ? `Watchdog: ${daysWaiting}d pending`
+                                : `${daysWaiting}d pending`}
                             </span>
                           </h3>
                           <p className="muted small">
                             {item.merchantName}
-                            {item.activeClaim?.rmaNumber ? ` · RMA ${item.activeClaim.rmaNumber}` : ''}
+                            {item.activeClaim?.rmaNumber
+                              ? ` · RMA ${item.activeClaim.rmaNumber}`
+                              : ''}
                             {item.activeClaim?.carrierTracking
                               ? ` · Tracking ${item.activeClaim.carrierTracking}`
                               : ''}
@@ -284,6 +354,7 @@ export function HomeActionQueue({
                               })
                             }
                           >
+                            <CheckIcon size={14} />
                             Confirm Refund
                           </button>
                           <button
@@ -299,11 +370,11 @@ export function HomeActionQueue({
                   );
                 })}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {openClaims.length > 0 && (
-            <section className="panel">
+            <section className="panel" id="queue-open-claims">
               <div className="panel-header">
                 <h2>Open Claims ({openClaims.length})</h2>
               </div>
@@ -328,7 +399,9 @@ export function HomeActionQueue({
                         </h3>
                         <p className="muted small">
                           {item.merchantName}
-                          {item.activeClaim?.rmaNumber ? ` · RMA ${item.activeClaim.rmaNumber}` : ''}
+                          {item.activeClaim?.rmaNumber
+                            ? ` · RMA ${item.activeClaim.rmaNumber}`
+                            : ''}
                           {item.activeClaim?.carrierTracking
                             ? ` · Tracking ${item.activeClaim.carrierTracking}`
                             : ''}
@@ -351,13 +424,11 @@ export function HomeActionQueue({
             </section>
           )}
 
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Missing Info ({queue.missingInfo.length})</h2>
-            </div>
-            {queue.missingInfo.length === 0 ? (
-              <p className="muted small">All active items have complete claim readiness.</p>
-            ) : (
+          {queue.missingInfo.length > 0 && (
+            <section className="panel" id="queue-missing-info">
+              <div className="panel-header">
+                <h2>Missing Info ({queue.missingInfo.length})</h2>
+              </div>
               <div className="card-list">
                 {queue.missingInfo.map(({ item, missingLabels }) => (
                   <article key={item.id} className="preset-card">
@@ -371,14 +442,12 @@ export function HomeActionQueue({
                           >
                             {item.name}
                           </button>
-                          <span className="pill pill-warn">
-                            {missingLabels.length} missing
-                          </span>
+                          <span className="pill pill-warn">{missingLabels.length} missing</span>
                         </h3>
                         <div className="badge-row">
                           {missingLabels.map((label) => (
                             <span key={label} className="pill pill-missing">
-                              ! {label}
+                              {label}
                             </span>
                           ))}
                         </div>
@@ -394,8 +463,8 @@ export function HomeActionQueue({
                   </article>
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
         </>
       )}
     </div>

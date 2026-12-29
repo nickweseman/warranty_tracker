@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { computeCoverageLayers, getTodayChicagoIso } from '../../shared/coverageEngine';
 import type {
   ExtractedPurchase,
@@ -9,6 +9,7 @@ import type {
   RetailerPreset,
 } from '../../shared/schemas';
 import { api } from '../api/client';
+import { FileIcon, SparklesIcon, UploadIcon, XIcon } from './Icons';
 
 export interface AiPrefillDraft {
   input: Partial<ItemInput>;
@@ -70,6 +71,7 @@ export function AiCaptureView({
 
   const [emailText, setEmailText] = useState('');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,29 @@ export function AiCaptureView({
   const [lineItems, setLineItems] = useState<EditableLineItem[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const ext = item.type.split('/')[1] || 'png';
+            const pastedFile = new File([blob], `pasted-receipt-${Date.now()}.${ext}`, {
+              type: item.type,
+            });
+            setSourceFile(pastedFile);
+            setError(null);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
 
   function applyExtraction(purchase: ExtractedPurchase, model: string) {
     const matchedRetailer = matchRetailerPreset(purchase.merchantName, retailers);
@@ -342,7 +367,23 @@ export function AiCaptureView({
             />
           </label>
 
-          <div className="span-2 upload-bar">
+          <div
+            className={`span-2 dropzone ${dragActive ? 'dropzone-active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const dropped = e.dataTransfer.files?.[0];
+              if (dropped) {
+                setSourceFile(dropped);
+                setError(null);
+              }
+            }}
+          >
             <input
               ref={fileInputRef}
               type="file"
@@ -350,35 +391,51 @@ export function AiCaptureView({
               style={{ display: 'none' }}
               onChange={(e) => setSourceFile(e.target.files?.[0] ?? null)}
             />
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={extracting || saving}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {sourceFile ? `Change File (${sourceFile.name})` : 'Choose PDF / Receipt Photo'}
-            </button>
-            {sourceFile && (
+            <div className="row-actions" style={{ justifyContent: 'center', marginBottom: '0.5rem' }}>
               <button
                 type="button"
-                className="btn btn-small"
+                className="btn btn-secondary"
                 disabled={extracting || saving}
-                onClick={() => {
-                  setSourceFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
+                onClick={() => fileInputRef.current?.click()}
               >
-                Clear File
+                <UploadIcon size={15} />
+                {sourceFile ? 'Change File' : 'Choose PDF / Receipt Photo'}
               </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={extracting || saving || (!emailText.trim() && !sourceFile)}
-              onClick={() => void handleExtract()}
-            >
-              {extracting ? 'Extracting with Gemini...' : 'Extract Purchase Details'}
-            </button>
+              {sourceFile && (
+                <span className="pill pill-accent">
+                  <FileIcon size={13} />
+                  {sourceFile.name}
+                </span>
+              )}
+              {sourceFile && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={extracting || saving}
+                  onClick={() => {
+                    setSourceFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                >
+                  <XIcon size={13} />
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={extracting || saving || (!emailText.trim() && !sourceFile)}
+                onClick={() => void handleExtract()}
+              >
+                <SparklesIcon size={15} />
+                {extracting ? 'Extracting with Gemini...' : 'Extract Purchase Details'}
+              </button>
+            </div>
+            <p className="muted small">
+              {dragActive
+                ? 'Drop invoice PDF or receipt image here'
+                : 'Drag & drop a PDF/photo here, or press Ctrl+V anywhere on this screen to paste a screenshot.'}
+            </p>
           </div>
         </div>
       </section>

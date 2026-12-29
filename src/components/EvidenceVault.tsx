@@ -6,6 +6,9 @@ import {
   type ExtractedSerial,
 } from '../../shared/schemas';
 import { api } from '../api/client';
+import { ConfirmModal } from './ConfirmModal';
+import { CameraIcon, DownloadIcon, FileIcon, TrashIcon, UploadIcon, XIcon } from './Icons';
+import { useModalBehavior } from './uiHelpers';
 
 interface EvidenceVaultProps {
   itemId: string;
@@ -43,12 +46,16 @@ export function EvidenceVault({
   const [uploading, setUploading] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteAtt, setConfirmDeleteAtt] = useState<AttachmentSummary | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<AttachmentSummary | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const serialInputRef = useRef<HTMLInputElement | null>(null);
+
+  useModalBehavior(Boolean(preview), () => setPreview(null));
 
   useEffect(() => {
     if (preferredKind) {
@@ -79,7 +86,6 @@ export function EvidenceVault({
     setError(null);
     setNotice(null);
     try {
-      // Save the sticker photo to R2 first so it is never lost even if AI is unconfigured.
       const added = await api.uploadAttachment(itemId, file, 'serial_photo');
       onAttachmentAdded(added);
 
@@ -114,8 +120,9 @@ export function EvidenceVault({
     }
   }
 
-  async function handleDelete(att: AttachmentSummary) {
-    if (!window.confirm(`Delete "${att.filename}" from R2 Evidence Vault?`)) return;
+  async function handleConfirmDelete() {
+    if (!confirmDeleteAtt) return;
+    const att = confirmDeleteAtt;
     setDeletingId(att.id);
     setError(null);
     setNotice(null);
@@ -123,6 +130,7 @@ export function EvidenceVault({
       await api.deleteAttachment(itemId, att.id);
       onAttachmentDeleted(att.id);
       if (preview?.id === att.id) setPreview(null);
+      setConfirmDeleteAtt(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete attachment');
     } finally {
@@ -158,6 +166,7 @@ export function EvidenceVault({
             disabled={uploading || ocrBusy}
             onClick={() => serialInputRef.current?.click()}
           >
+            <CameraIcon size={14} />
             {ocrBusy ? 'Reading Serial Sticker...' : 'Snap Serial Sticker (OCR)'}
           </button>
         </div>
@@ -166,88 +175,130 @@ export function EvidenceVault({
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
 
-      <div className="upload-bar">
-        <label className="inline-mini" style={{ flex: '1 1 200px' }}>
-          Document Type
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as AttachmentKind)}
-            disabled={uploading || ocrBusy}
-          >
-            {ATTACHMENT_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {ATTACHMENT_KIND_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div
+        className={`dropzone ${dragActive ? 'dropzone-active' : ''}`}
+        style={{ marginBottom: '1rem' }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          const dropped = e.dataTransfer.files?.[0];
+          if (dropped) void handleFileUpload(dropped, kind);
+        }}
+      >
+        <div className="row-actions" style={{ justifyContent: 'center', marginBottom: '0.45rem' }}>
+          <label className="inline-mini">
+            Document Type
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as AttachmentKind)}
+              disabled={uploading || ocrBusy}
+            >
+              {ATTACHMENT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {ATTACHMENT_KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,.pdf,.txt,.html"
-          style={{ display: 'none' }}
-          onChange={(e) => void handleFileUpload(e.target.files?.[0], kind)}
-        />
-        <button
-          type="button"
-          className="btn btn-primary btn-small"
-          disabled={uploading || ocrBusy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {uploading ? 'Uploading to R2...' : `Upload ${ATTACHMENT_KIND_LABELS[kind]}`}
-        </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.pdf,.txt,.html"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleFileUpload(e.target.files?.[0], kind)}
+          />
+          <button
+            type="button"
+            className="btn btn-primary btn-small"
+            disabled={uploading || ocrBusy}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <UploadIcon size={14} />
+            {uploading ? 'Uploading to R2...' : `Upload ${ATTACHMENT_KIND_LABELS[kind]}`}
+          </button>
+        </div>
+        <p className="muted small">
+          {dragActive
+            ? 'Drop file here to upload to Evidence Vault'
+            : 'Drag & drop a receipt, PDF, or photo here, or click Upload.'}
+        </p>
       </div>
 
       {attachments.length === 0 ? (
         <div className="empty-state">
-          No files attached yet. Upload a receipt, serial sticker photo, warranty terms PDF, or card
+          No files attached yet. Drop a receipt, serial sticker photo, warranty terms PDF, or card
           statement above.
         </div>
       ) : (
         <div className="card-list">
-          {attachments.map((att) => (
-            <article key={att.id} className="preset-card">
-              <div className="preset-card-head">
-                <div>
-                  <h3>
-                    <span className="pill pill-accent">{ATTACHMENT_KIND_LABELS[att.kind]}</span>{' '}
-                    <span>{att.filename}</span>
-                  </h3>
-                  <p className="muted small">
-                    {att.mimeType} · {formatBytes(att.sizeBytes)} · Uploaded{' '}
-                    {att.uploadedAt.slice(0, 10)}
-                  </p>
-                </div>
-                <div className="row-actions">
-                  {isPreviewable(att.mimeType) && (
+          {attachments.map((att) => {
+            const isImage = att.mimeType.startsWith('image/');
+            return (
+              <article key={att.id} className="preset-card">
+                <div className="preset-card-head">
+                  <div className="attachment-row">
+                    {isImage ? (
+                      <img
+                        src={api.attachmentUrl(itemId, att.id)}
+                        alt={att.filename}
+                        className="attachment-thumb"
+                        loading="lazy"
+                        onClick={() => setPreview(att)}
+                      />
+                    ) : (
+                      <div className="attachment-icon-box" aria-hidden="true">
+                        <FileIcon size={20} />
+                      </div>
+                    )}
+                    <div>
+                      <h3>
+                        <span className="pill pill-accent">{ATTACHMENT_KIND_LABELS[att.kind]}</span>
+                        <span>{att.filename}</span>
+                      </h3>
+                      <p className="muted small tabular-nums">
+                        {att.mimeType} · {formatBytes(att.sizeBytes)} · Uploaded{' '}
+                        {att.uploadedAt.slice(0, 10)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="row-actions">
+                    {isPreviewable(att.mimeType) && (
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => setPreview(att)}
+                      >
+                        Preview
+                      </button>
+                    )}
+                    <a
+                      className="btn btn-small"
+                      href={api.attachmentUrl(itemId, att.id, true)}
+                      download={att.filename}
+                    >
+                      <DownloadIcon size={14} />
+                      Download
+                    </a>
                     <button
                       type="button"
-                      className="btn btn-small"
-                      onClick={() => setPreview(att)}
+                      className="btn btn-small btn-danger"
+                      disabled={deletingId === att.id}
+                      onClick={() => setConfirmDeleteAtt(att)}
                     >
-                      Preview
+                      <TrashIcon size={14} />
+                      {deletingId === att.id ? 'Deleting...' : 'Delete'}
                     </button>
-                  )}
-                  <a
-                    className="btn btn-small"
-                    href={api.attachmentUrl(itemId, att.id, true)}
-                    download={att.filename}
-                  >
-                    Download
-                  </a>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-danger"
-                    disabled={deletingId === att.id}
-                    onClick={() => void handleDelete(att)}
-                  >
-                    {deletingId === att.id ? 'Deleting...' : 'Delete'}
-                  </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
 
@@ -274,6 +325,7 @@ export function EvidenceVault({
                   href={api.attachmentUrl(itemId, preview.id, true)}
                   download={preview.filename}
                 >
+                  <DownloadIcon size={14} />
                   Download
                 </a>
                 <button
@@ -281,6 +333,7 @@ export function EvidenceVault({
                   className="btn btn-secondary btn-small"
                   onClick={() => setPreview(null)}
                 >
+                  <XIcon size={14} />
                   Close
                 </button>
               </div>
@@ -304,6 +357,21 @@ export function EvidenceVault({
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteAtt)}
+        title="Delete Attachment"
+        message={
+          confirmDeleteAtt
+            ? `Delete "${confirmDeleteAtt.filename}" from the R2 Evidence Vault?`
+            : ''
+        }
+        confirmLabel="Delete File"
+        danger
+        busy={Boolean(deletingId)}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setConfirmDeleteAtt(null)}
+      />
     </section>
   );
 }

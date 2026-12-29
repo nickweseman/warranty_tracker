@@ -2,12 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f4c5c" />
     <title>Warranty Tracker</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
+      // Apply saved or system theme before first paint to prevent theme flash
+      (function () {
+        try {
+          var stored = localStorage.getItem('wt_theme');
+          var theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b141a' : '#0f4c5c');
+        } catch (e) {}
+      })();
       // Cache-busting retry once if an edge-cached index.html serves a stale asset hash after deploy
       window.addEventListener('vite:preloadError', function () {
         if (!sessionStorage.getItem('wt_asset_retry')) {

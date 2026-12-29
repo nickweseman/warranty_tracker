@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type AlertsStatusResponse, type RestoreBackupResponse } from '../api/client';
+import { ConfirmModal } from './ConfirmModal';
 
 interface AlertsAndBackupTabProps {
   onOpenItem: (itemId: string) => void;
@@ -22,6 +23,7 @@ export function AlertsAndBackupTab({ onOpenItem, onRestored }: AlertsAndBackupTa
 
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreResult, setRestoreResult] = useState<RestoreBackupResponse | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -43,17 +45,9 @@ export function AlertsAndBackupTab({ onOpenItem, onRestored }: AlertsAndBackupTa
     void loadAlerts();
   }, []);
 
-  async function handleRestore() {
+  async function executeRestore() {
     if (!restoreFile) return;
-    if (
-      restoreMode === 'replace' &&
-      !window.confirm(
-        'Replace mode will DELETE all current items, presets, and alert logs before restoring from this backup. Continue?'
-      )
-    ) {
-      return;
-    }
-
+    setConfirmReplaceOpen(false);
     setRestoring(true);
     setRestoreError(null);
     setRestoreResult(null);
@@ -68,6 +62,15 @@ export function AlertsAndBackupTab({ onOpenItem, onRestored }: AlertsAndBackupTa
     } finally {
       setRestoring(false);
     }
+  }
+
+  function handleRestore() {
+    if (!restoreFile) return;
+    if (restoreMode === 'replace') {
+      setConfirmReplaceOpen(true);
+      return;
+    }
+    void executeRestore();
   }
 
   return (
@@ -239,13 +242,24 @@ export function AlertsAndBackupTab({ onOpenItem, onRestored }: AlertsAndBackupTa
               type="button"
               className="btn btn-secondary"
               disabled={!restoreFile || restoring}
-              onClick={() => void handleRestore()}
+              onClick={handleRestore}
             >
               {restoring ? 'Restoring...' : 'Restore Backup'}
             </button>
           </div>
         </div>
       </section>
+
+      <ConfirmModal
+        open={confirmReplaceOpen}
+        title="Replace All Data from Backup?"
+        message="Replace mode will DELETE all current items, presets, and alert logs before restoring from this backup file. This cannot be undone."
+        confirmLabel="Replace & Restore"
+        danger
+        busy={restoring}
+        onConfirm={() => void executeRestore()}
+        onCancel={() => setConfirmReplaceOpen(false)}
+      />
     </div>
   );
 }

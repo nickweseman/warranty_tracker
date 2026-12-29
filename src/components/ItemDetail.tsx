@@ -12,15 +12,24 @@ import type {
   CoverageLayer,
   ExtractedSerial,
   ItemAction,
-  ItemStatus,
   ItemWithDetails,
   PaymentCard,
   RetailerPreset,
 } from '../../shared/schemas';
 import { api } from '../api/client';
 import { ClaimPacketModal, copyTextToClipboard } from './ClaimPacketModal';
+import { ConfirmModal } from './ConfirmModal';
 import { CoverageTimeline } from './CoverageTimeline';
 import { EvidenceVault } from './EvidenceVault';
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  TrashIcon,
+} from './Icons';
+import { STATUS_LABELS, formatCurrency } from './uiHelpers';
 
 interface ItemDetailProps {
   item: ItemWithDetails;
@@ -34,25 +43,7 @@ interface ItemDetailProps {
   onAttachmentAdded: (attachment: AttachmentSummary) => void;
   onAttachmentDeleted: (attachmentId: string) => void;
   onSerialExtracted: (serial: ExtractedSerial) => Promise<void>;
-}
-
-const STATUS_LABELS: Record<ItemStatus, string> = {
-  active: 'Active',
-  return_dismissed: 'Kept (Return Dismissed)',
-  return_pending_refund: 'Awaiting Refund',
-  claim_open: 'Claim Open',
-  returned: 'Returned',
-  replaced: 'Replaced',
-  archived: 'Archived',
-};
-
-function formatCurrency(val?: number, currency = 'USD'): string {
-  if (val === undefined) return '—';
-  try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(val);
-  } catch {
-    return `$${val.toFixed(2)}`;
-  }
+  onNotify?: (message: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
 export function ItemDetail({
@@ -67,6 +58,7 @@ export function ItemDetail({
   onAttachmentAdded,
   onAttachmentDeleted,
   onSerialExtracted,
+  onNotify,
 }: ItemDetailProps) {
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
     item.coverageLayers[0]?.id ?? null
@@ -74,6 +66,7 @@ export function ItemDetail({
   const [preferredUploadKind, setPreferredUploadKind] = useState<AttachmentKind | null>(null);
   const [copiedLayerId, setCopiedLayerId] = useState<string | null>(null);
   const [modalPacket, setModalPacket] = useState<{ title: string; markdown: string } | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -138,16 +131,19 @@ export function ItemDetail({
     const ok = await copyTextToClipboard(md);
     if (ok) {
       setCopiedLayerId(layer.id);
+      onNotify?.(`Copied ${COVERAGE_KIND_LABELS[layer.kind]} Claim Packet`);
       setTimeout(() => setCopiedLayerId((cur) => (cur === layer.id ? null : cur)), 2000);
+    } else {
+      onNotify?.('Clipboard copy failed', 'error');
     }
   }
 
-  async function handleDelete() {
-    if (!window.confirm(`Delete "${item.name}" and all of its coverage layers?`)) return;
+  async function confirmDelete() {
     setBusy(true);
     setError(null);
     try {
       await onDelete();
+      setConfirmDeleteOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete item');
       setBusy(false);
@@ -160,7 +156,8 @@ export function ItemDetail({
         <div className="panel-header">
           <div>
             <button type="button" className="btn btn-small" onClick={onBack}>
-              ← Back
+              <ArrowLeftIcon size={14} />
+              Back
             </button>
             <h2 style={{ marginTop: '0.6rem' }}>
               {item.name}{' '}
@@ -171,7 +168,7 @@ export function ItemDetail({
             <p className="muted small">
               {[item.brand, item.model].filter(Boolean).join(' ') || 'No brand/model'} ·{' '}
               {item.merchantName} ({item.channel === 'online' ? 'Online' : 'In-Person'}) · Purchased{' '}
-              {item.purchaseDate}
+              <span className="tabular-nums">{item.purchaseDate}</span>
             </p>
           </div>
           <div className="row-actions">
@@ -181,9 +178,10 @@ export function ItemDetail({
             <button
               type="button"
               className="btn btn-danger"
-              onClick={() => void handleDelete()}
+              onClick={() => setConfirmDeleteOpen(true)}
               disabled={busy}
             >
+              <TrashIcon size={14} />
               Delete
             </button>
           </div>
@@ -685,14 +683,20 @@ export function ItemDetail({
                         className="btn btn-primary btn-small"
                         onClick={() => void handleCopyPacket(layer)}
                       >
-                        {copiedLayerId === layer.id ? '✓ Copied Packet' : 'Copy LLM Claim Packet'}
+                        {copiedLayerId === layer.id ? (
+                          <CheckIcon size={14} />
+                        ) : (
+                          <CopyIcon size={14} />
+                        )}
+                        {copiedLayerId === layer.id ? 'Copied Packet' : 'Copy LLM Claim Packet'}
                       </button>
                       <a
                         className="btn btn-secondary btn-small"
                         href={api.bundleUrl(item.id, layer.id)}
                         download
                       >
-                        Download Bundle (.zip)
+                        <DownloadIcon size={14} />
+                        Bundle (.zip)
                       </a>
                       <button
                         type="button"
@@ -770,7 +774,7 @@ export function ItemDetail({
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Claim / Return Portal ↗
+                        Claim / Return Portal <ExternalLinkIcon size={12} />
                       </a>
                     )}
                     {layer.phone && <span className="pill">{layer.phone}</span>}
@@ -843,6 +847,17 @@ export function ItemDetail({
           onClose={() => setModalPacket(null)}
         />
       )}
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Delete Item"
+        message={`Delete "${item.name}" and all of its coverage layers and evidence attachments? This cannot be undone.`}
+        confirmLabel="Delete Item"
+        danger
+        busy={busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

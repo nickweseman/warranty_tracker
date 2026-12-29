@@ -22,49 +22,35 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   Email Sending subdomain, Active Claim / Return tracking UI, Refund Watchdog, `GET /api/alerts`,
   and `.zip` D1+R2 Backup/Restore.
 - **Phase 4 — Power-User Extensions (Dual-Auth MCP & Email Capture Inbox)**: **Signed off** by
-  owner on 2026-12-28 (implementation commits `da24677`, `a4fba01`).
-  - Shipped:
-    1. **Dual-auth `/mcp` endpoint**: static bearer token (salted PBKDF2-SHA256 hash in
-       `MCP_BEARER_TOKEN_HASH`, constant-time verification, `npm run mcp:mint-token` clipboard
-       delivery via `clip.exe`) + OAuth 2.1 (Authorization Code with PKCE `S256` required,
-       RFC 9728 `/.well-known/oauth-protected-resource` + `/.well-known/oauth-protected-resource/mcp`,
-       RFC 8414 `/.well-known/oauth-authorization-server` using `APP_BASE_URL`, rate-limited/capped
-       DCR `POST /oauth/register` + optional static client fallback, HMAC parameter-bound + Origin
-       CSRF-protected consent screen at `/oauth/authorize` behind whole-host Access PIN,
-       least-privilege `warranty:read` / opt-in `warranty:write` scopes enforced server-side, `aud`
-       audience binding, rotating refresh tokens with reuse-detection family revocation, and 3-app
-       Cloudflare Access layout provisioned on the custom domain).
-    2. **MCP tools**: `list_items`, `get_item`, `get_claim_packet`, `get_action_queue`,
-       `list_presets` (`warranty:read`); `create_item`, `perform_item_action` (`warranty:write`).
-    3. **Private Email-Forwarding Capture Inbox**: pure-TS MIME parser (`shared/mimeParser.ts`),
-       shared Gemini purchase extractor (`shared/purchaseExtraction.ts`), standalone Cloudflare
-       Email Worker (`workers/inbox/`, deployed as `warranty-tracker-inbox` with `workers.dev`
-       disabled, observability logs & traces, D1/R2/`GEMINI_API_KEY`/`INBOX_ALLOWED_SENDERS`
-       bindings, and Cloudflare Email Routing rule enabled for a private capture address), D1
-       `inbox_drafts` table (`migrations/0002_phase4.sql`, applied to remote D1), Pages Functions
-       `/api/inbox` (list, approve, discard, attachment preview), and **Inbox** Needs Review tab in
-       the web UI.
+  owner on 2026-12-28 (commits `da24677`, `a4fba01`, `777d2cc`). Shipped dual-auth `/mcp` (static
+  bearer + OAuth 2.1 PKCE S256/DCR/refresh rotation/reuse revocation/least-privilege scopes), 3-app
+  Access layout, and Email-Forwarding Capture Inbox (`warranty-tracker-inbox` + Needs Review UI).
   - **Instant OAuth revocation** (without affecting the static bearer token): run
     `DELETE FROM oauth_refresh_tokens; DELETE FROM oauth_codes;` against D1 `warranty-tracker-db`
     and/or rotate `OAUTH_SIGNING_SECRET` in Cloudflare Pages secrets.
-  - Verification: `npm run typecheck`, `npm test` (37/37), `npm run build`,
-    `npm run cf:build:functions` (routes inspected, zero root catch-all), `npm run alerts:dry-run`,
-    `npm run inbox:dry-run`, and live external Access/OAuth/MCP checks (`/` + `/api/health` +
-    `/oauth/authorize` → 302 to Access; `/.well-known/oauth-*` → 200 JSON; `/oauth/token` +
-    `/oauth/register` direct; unauthenticated `/mcp` → 401 with `resource_metadata`) all passed.
-    Owner verified both static bearer token and OAuth 2.1 MCP client connection on `Build a4fba01`.
-    `warranty-tracker-inbox` Worker & Email Routing rule are live with `GEMINI_API_KEY` configured
-    (live forwarded-email end-to-end test ready whenever owner forwards first order email).
+- **UI Polish Pass (2026-12-28)**: **Implemented, awaiting owner Edge/iPad verification**.
+  - Added Light/Dark theme toggle (persisted in `localStorage`, pre-paint init in `index.html`),
+    refined design system (`styles.css`), custom SVG icon set (`Icons.tsx`), color-coded status
+    pills, skeleton loading screen, bottom-right toast notifications (`ToastContainer.tsx`), styled
+    confirmation modals (`ConfirmModal.tsx`), `Escape`/backdrop-click modal dismissal, URL hash
+    routing for browser Back/Forward, persistent topbar `Capture` CTA, interactive KPI stat cards
+    + compact all-clear strip in Home, Sort + Tracked Value + collapsible filters in Vault,
+    edge-safe `Today` marker + legend in Coverage Timeline, drag-and-drop + `Ctrl+V` screenshot
+    paste in AI Capture, and drag-and-drop + image thumbnails in Evidence Vault.
+  - Verified with `npm run typecheck`, `npm test` (37/37), `npm run build`, and built-in headless
+    Chromium preview check (caught and fixed narrow-viewport topbar nav wrapping). Live Edge and
+    iPad Safari verification pending owner check.
 - Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
   `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.
 
 ## Where work picks up next
 
-- All planned phases (**Phases 0–4**) in `SPEC.md` are implemented, deployed, and signed off.
-- Ready for a fresh session for any follow-up enhancements, real-world usage tweaks, or new specs.
-- Minor optional follow-up: forward a real order confirmation email to the private capture address
-  to confirm end-to-end `warranty-tracker-inbox` → **Inbox** Needs Review → Vault approval.
+- Owner verification of the **UI Polish Pass** in Microsoft Edge (desktop) and iPad Safari (light
+  and dark themes, topbar/routing, Vault sorting/filters, AI Capture paste/drop, Evidence Vault
+  thumbnails).
+- Optional follow-up: forward a real order confirmation email to the private capture address to
+  confirm end-to-end `warranty-tracker-inbox` → **Inbox** Needs Review → Vault approval.
 
 ## Layout
 
@@ -96,8 +82,10 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   `components/VaultView.tsx`, `components/InboxReviewView.tsx`, `components/AiCaptureView.tsx`,
   `components/ItemForm.tsx`, `components/ItemDetail.tsx`, `components/EvidenceVault.tsx`,
   `components/CoverageTimeline.tsx`, `components/ClaimPacketModal.tsx`,
-  `components/PaymentCardsTab.tsx`, `components/RetailersTab.tsx`, `components/PlansTab.tsx`,
-  `components/AlertsAndBackupTab.tsx`, `components/BuildFooter.tsx`, `styles.css`).
+  `components/ConfirmModal.tsx`, `components/ToastContainer.tsx`, `components/Icons.tsx`,
+  `components/uiHelpers.ts`, `components/PaymentCardsTab.tsx`, `components/RetailersTab.tsx`,
+  `components/PlansTab.tsx`, `components/AlertsAndBackupTab.tsx`, `components/BuildFooter.tsx`,
+  `styles.css`).
 - `tests/`: Vitest unit tests (`schemas.test.ts`, `api.test.ts`, `coverageEngine.test.ts`,
   `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`, `phase4.test.ts`).
 - `public/`: `_headers`, `manifest.webmanifest`, `favicon.svg`.
@@ -156,3 +144,8 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   Cloudflare Access layout on the custom domain, HMAC parameter-bound CSRF + CSP redirect fix,
   and deployed private Email-Forwarding Capture Inbox Worker `warranty-tracker-inbox` + Email
   Routing rule + Needs Review UI; 37/37 unit tests passing; owner verified bearer and OAuth MCP).
+- 2026-12-28: Shipped UI Polish Pass (light/dark theme toggle, refined design system, SVG icons,
+  status pill styles, skeleton loader, toasts, styled confirm modals, URL hash routing, Vault
+  sort/value summary/collapsible filters, Coverage Timeline legend + edge-safe Today tag, AI
+  Capture drag-and-drop + `Ctrl+V` screenshot paste, Evidence Vault drag-and-drop + image
+  thumbnails, and responsive mobile/iPad header fix).
