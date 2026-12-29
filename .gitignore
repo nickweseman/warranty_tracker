@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+
+# Local data & private host/config files
+data/allowed_hosts.txt
+*.local
+
+# Local agent config
+.claude/
+.claude/settings.local.json
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
