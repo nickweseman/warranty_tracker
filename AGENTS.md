@@ -10,32 +10,30 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 
 ## Status (as of 2026-12-28)
 
-- **Phase 0 — Foundation & Hosting** implemented and deployed to Cloudflare Pages behind Cloudflare
-  Access (pending owner verification in Edge):
-  - Vite + React 19 + TypeScript (strict) + Vitest + Zod scaffold with non-printing `Build <sha>`
-    footer, `public/_headers` (`no-cache` on HTML), and stale-asset reload guard.
-  - D1 database (`warranty-tracker-db`) and R2 bucket (`warranty-tracker-vault`) provisioned;
-    `migrations/0001_initial.sql` applied to remote D1 (all core Phase 0–3 tables created).
-  - Pages Functions API under `functions/api/` (`/api/health`, `/api/cards`, `/api/retailers`,
-    `/api/plans`) with strict Zod validation (rejecting full PAN; `last4` must be 4 digits).
-  - Responsive Presets & Settings UI for Payment Card Profiles, Retailer Presets (with 1-click
-    generic starter loader), and 3rd-Party Plan Templates (with 1-click generic starter loader).
-  - Cloudflare Pages project (`warranty-tracker`) linked to `master` with D1/R2 bindings, custom
-    domain attached, and Cloudflare Access (Self-hosted, One-time PIN only, owner-only policy,
-    instant auth, 1-month session) covering both the custom domain and `*.pages.dev`.
+- **Phase 0 — Foundation & Hosting**: **Signed off** by owner on 2026-12-28 (implementation commit
+  `608bbbf`). Live Edge verification behind Cloudflare Access was deferred by owner (unverified
+  in browser; unauthenticated `302` to Access on `/` and `/api/*` was verified via `curl`).
+  - Shipped: Vite + React 19 + TypeScript (strict) + Vitest + Zod app with non-printing
+    `Build <sha>` footer; D1 (`warranty-tracker-db`, migration `0001_initial.sql` applied remotely)
+    and R2 (`warranty-tracker-vault`) provisioned; `/api/health`, `/api/cards`, `/api/retailers`,
+    `/api/plans` Pages Functions with strict Zod validation (rejects full PAN; `last4` must be 4
+    digits); responsive Presets & Settings UI; Cloudflare Pages (`warranty-tracker`) linked to
+    `master` behind Cloudflare Access (One-time PIN, owner-only policy, custom domain + `*.pages.dev`).
 - Test count: **11** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 5) — all passing.
 
 ## Where work picks up next
 
-- After owner verifies Phase 0 live on the custom domain in Edge (sign-in via Access, presets CRUD
-  persists across reload, `Build <sha>` footer matches pushed commit), begin **Phase 1 — Core
-  Tracker, Coverage Engine & LLM Claim Packet**:
+- Begin **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet** (audit/plan first for owner
+  sign-off per `AGENTS-global.md`):
   - Manual item CRUD (`/api/items`, `/api/items/:id`) and coverage layer calculation engine
     (return window + holiday extension, manufacturer warranty, 3rd-party plan concurrent/stacked,
     auto-stacked credit card extended warranty).
   - Home Action Queue, Vault search/filters, Item Detail with visual Coverage Timeline and
     Claim-Readiness indicator.
   - 1-click Copy LLM Claim Packet per coverage layer and Keep / Snooze / Return status actions.
+- Note for next session: Owner deferred Phase 0 live Edge verification, so the first time owner
+  opens the live site on the custom domain, confirm Access sign-in, D1/R2 health (`Overview`), and
+  presets persistence alongside Phase 1 verification.
 
 ## Layout
 
