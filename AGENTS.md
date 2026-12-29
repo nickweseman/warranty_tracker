@@ -21,42 +21,50 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   (commit `eeed29a`). Shipped DST-safe Cron Alert Worker (`warranty-tracker-alerts`), Cloudflare
   Email Sending subdomain, Active Claim / Return tracking UI, Refund Watchdog, `GET /api/alerts`,
   and `.zip` D1+R2 Backup/Restore.
-- **Phase 4 — Power-User Extensions (Dual-Auth MCP & Email Capture Inbox)**: **Implemented, awaiting
-  owner sign-off** (2026-12-28).
+- **Phase 4 — Power-User Extensions (Dual-Auth MCP & Email Capture Inbox)**: **Signed off** by
+  owner on 2026-12-28 (implementation commits `da24677`, `a4fba01`).
   - Shipped:
     1. **Dual-auth `/mcp` endpoint**: static bearer token (salted PBKDF2-SHA256 hash in
        `MCP_BEARER_TOKEN_HASH`, constant-time verification, `npm run mcp:mint-token` clipboard
        delivery via `clip.exe`) + OAuth 2.1 (Authorization Code with PKCE `S256` required,
        RFC 9728 `/.well-known/oauth-protected-resource` + `/.well-known/oauth-protected-resource/mcp`,
        RFC 8414 `/.well-known/oauth-authorization-server` using `APP_BASE_URL`, rate-limited/capped
-       DCR `POST /oauth/register` + optional static client fallback, CSRF-protected consent screen
-       at `/oauth/authorize` behind whole-host Access PIN, least-privilege `warranty:read` / opt-in
-       `warranty:write` scopes enforced server-side, `aud` audience binding, rotating refresh tokens
-       with reuse-detection family revocation, and 3-app Cloudflare Access layout provisioned on the
-       custom domain).
+       DCR `POST /oauth/register` + optional static client fallback, HMAC parameter-bound + Origin
+       CSRF-protected consent screen at `/oauth/authorize` behind whole-host Access PIN,
+       least-privilege `warranty:read` / opt-in `warranty:write` scopes enforced server-side, `aud`
+       audience binding, rotating refresh tokens with reuse-detection family revocation, and 3-app
+       Cloudflare Access layout provisioned on the custom domain).
     2. **MCP tools**: `list_items`, `get_item`, `get_claim_packet`, `get_action_queue`,
        `list_presets` (`warranty:read`); `create_item`, `perform_item_action` (`warranty:write`).
     3. **Private Email-Forwarding Capture Inbox**: pure-TS MIME parser (`shared/mimeParser.ts`),
        shared Gemini purchase extractor (`shared/purchaseExtraction.ts`), standalone Cloudflare
-       Email Worker (`workers/inbox/`), D1 `inbox_drafts` table (`migrations/0002_phase4.sql`,
-       applied to remote D1), Pages Functions `/api/inbox` (list, approve, discard, attachment
-       preview), and **Inbox** Needs Review tab in the web UI.
+       Email Worker (`workers/inbox/`, deployed as `warranty-tracker-inbox` with `workers.dev`
+       disabled, observability logs & traces, D1/R2/`GEMINI_API_KEY`/`INBOX_ALLOWED_SENDERS`
+       bindings, and Cloudflare Email Routing rule enabled for a private capture address), D1
+       `inbox_drafts` table (`migrations/0002_phase4.sql`, applied to remote D1), Pages Functions
+       `/api/inbox` (list, approve, discard, attachment preview), and **Inbox** Needs Review tab in
+       the web UI.
   - **Instant OAuth revocation** (without affecting the static bearer token): run
     `DELETE FROM oauth_refresh_tokens; DELETE FROM oauth_codes;` against D1 `warranty-tracker-db`
     and/or rotate `OAUTH_SIGNING_SECRET` in Cloudflare Pages secrets.
-  - Pending owner verification: add `GEMINI_API_KEY` secret to the deployed
-    `warranty-tracker-inbox` Worker (already deployed with D1/R2/`INBOX_ALLOWED_SENDERS` and
-    Cloudflare Email Routing rule enabled); verify live UI in Edge and test OAuth 2.1 MCP client
-    connection (static bearer token verified by owner; OAuth client flow untested until confirmed).
+  - Verification: `npm run typecheck`, `npm test` (37/37), `npm run build`,
+    `npm run cf:build:functions` (routes inspected, zero root catch-all), `npm run alerts:dry-run`,
+    `npm run inbox:dry-run`, and live external Access/OAuth/MCP checks (`/` + `/api/health` +
+    `/oauth/authorize` → 302 to Access; `/.well-known/oauth-*` → 200 JSON; `/oauth/token` +
+    `/oauth/register` direct; unauthenticated `/mcp` → 401 with `resource_metadata`) all passed.
+    Owner verified both static bearer token and OAuth 2.1 MCP client connection on `Build a4fba01`.
+    `warranty-tracker-inbox` Worker & Email Routing rule are live with `GEMINI_API_KEY` configured
+    (live forwarded-email end-to-end test ready whenever owner forwards first order email).
 - Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
   `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.
 
 ## Where work picks up next
 
-- Owner sign-off on Phase 4 (verify live `Build <sha>` in Edge, test MCP client connection, deploy
-  `warranty-tracker-inbox` Worker & wire Email Routing rule if desired). All planned phases (0–4)
-  are implemented.
+- All planned phases (**Phases 0–4**) in `SPEC.md` are implemented, deployed, and signed off.
+- Ready for a fresh session for any follow-up enhancements, real-world usage tweaks, or new specs.
+- Minor optional follow-up: forward a real order confirmation email to the private capture address
+  to confirm end-to-end `warranty-tracker-inbox` → **Inbox** Needs Review → Vault approval.
 
 ## Layout
 
@@ -143,7 +151,8 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   tracking UI & deep-link confirmations, Refund Watchdog surfacing, `GET /api/alerts`, and full
   `.zip` D1+R2 Backup/Restore; 33/33 unit tests passing; owner verified live test alert email and
   `Build eeed29a` in Edge behind Cloudflare Access).
-- 2026-12-28: Completed Phase 4 implementation (dual-auth `/mcp` with static bearer token +
+- 2026-12-28: Completed and signed off Phase 4 (dual-auth `/mcp` with static bearer token +
   OAuth 2.1 PKCE S256/DCR/refresh rotation/reuse family revocation/least-privilege scopes, 3-app
-  Cloudflare Access layout on the custom domain, and private Email-Forwarding Capture Inbox Worker
-  + Needs Review UI; 37/37 unit tests passing).
+  Cloudflare Access layout on the custom domain, HMAC parameter-bound CSRF + CSP redirect fix,
+  and deployed private Email-Forwarding Capture Inbox Worker `warranty-tracker-inbox` + Email
+  Routing rule + Needs Review UI; 37/37 unit tests passing; owner verified bearer and OAuth MCP).
