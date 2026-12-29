@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f4c5c" />
+    <title>Warranty Tracker</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Cache-busting retry once if an edge-cached index.html serves a stale asset hash after deploy
+      window.addEventListener('vite:preloadError', function () {
+        if (!sessionStorage.getItem('wt_asset_retry')) {
+          sessionStorage.setItem('wt_asset_retry', '1');
+          window.location.reload();
+        }
+      });
+      window.addEventListener(
+        'error',
+        function (event) {
+          var target = event.target;
+          if (
+            target &&
+            (target.tagName === 'SCRIPT' || target.tagName === 'LINK') &&
+            !sessionStorage.getItem('wt_asset_retry')
+          ) {
+            var src = target.src || target.href || '';
+            if (src.indexOf('/assets/') !== -1) {
+              sessionStorage.setItem('wt_asset_retry', '1');
+              window.location.reload();
+            }
+          }
+        },
+        true
+      );
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
