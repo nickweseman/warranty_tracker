@@ -97,7 +97,10 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 ## Environment
 
 - Windows 11, PowerShell 5.1 (no `&&` chaining), Microsoft Edge (desktop), iPad Safari (secondary).
-- Node v26.15.1 / npm 11.21.3.
+- Node v26.15.1 / npm 11.21.3 locally; Cloudflare Pages builds with Node 22 / npm 10.9.9
+  (`npm ci`). Note: `npm install` on npm 11 can prune optional peer-dependency entries (such as
+  `vitest@5.1.2`) that npm 10's `npm ci` requires in `package-lock.json` — verify lockfile diffs
+  when adding dependencies.
 - Timezone: `America/Chicago`.
 
 ## Decided: do not raise again
