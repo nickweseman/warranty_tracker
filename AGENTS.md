@@ -11,36 +11,38 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 ## Status (as of 2026-12-28)
 
 - **Phase 0 — Foundation & Hosting**: **Signed off** by owner on 2026-12-28 (commit `608bbbf`).
-  Live Edge verification behind Cloudflare Access deferred to Phase 1 check.
-- **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Implemented** on 2026-12-28,
-  pending owner live Edge verification & sign-off.
-  - Shipped:
-    - Shared Zod schemas (`shared/schemas.ts`), timezone-safe (`America/Chicago`) coverage engine
-      (`shared/coverageEngine.ts` — merchant return + holiday rollover, card return/purchase
-      protection, manufacturer warranty, concurrent/stacked 3rd-party plans, auto-stacked credit
-      card extended warranty capped at `min(mfgMonths, extraYears * 12)`), Claim-Readiness
-      evaluator (`shared/claimReadiness.ts`), and tailored Markdown LLM Claim Packet generator
-      (`shared/claimPacket.ts`).
-    - Pages Functions API: `/api/items`, `/api/items/:id`, `/api/items/:id/actions` (Keep It /
-      Snooze / Mute / Start Return / Confirm Refund / Open Claim / Archive). No new D1 migration
-      required (`items` and `coverage_layers` were provisioned in `0001_initial.sql`).
-    - UI: Home **Action Queue** (Expiring ≤ 7d, Next 30d, Awaiting Refund, Missing Info),
-      searchable/filterable **Vault**, Add/Edit Item form with instant preset auto-fill & manual
-      layer overrides, and Item Detail with visual **Coverage Timeline**, per-layer
-      **Claim-Readiness**, and 1-click **Copy LLM Claim Packet** (+ preview modal).
+- **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Signed off** by owner on
+  2026-12-28 (implementation commit `408e444`). Live Edge browser verification behind Cloudflare
+  Access was deferred by owner (unverified in browser; unauthenticated `302` to Access on `/` and
+  `/api/items` verified via `curl`, compiled Pages Functions routes verified via
+  `cf:build:functions`).
+  - Shipped: shared Zod item/layer/action schemas (`shared/schemas.ts`), `America/Chicago`
+    stacked coverage engine (`shared/coverageEngine.ts` — merchant return + holiday rollover,
+    card return/purchase protection, manufacturer warranty, concurrent/stacked 3rd-party plans,
+    auto-stacked card extended warranty capped at `min(mfgMonths, extraYears * 12)`),
+    Claim-Readiness evaluator (`shared/claimReadiness.ts`), tailored Markdown LLM Claim Packet
+    generator (`shared/claimPacket.ts`), `/api/items` + `/api/items/:id` +
+    `/api/items/:id/actions` Pages Functions, and Home Action Queue, searchable/filterable Vault,
+    Add/Edit Item form, and Item Detail with visual Coverage Timeline & 1-click Copy Claim Packet.
 - Test count: **21** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3) — all passing.
 
 ## Where work picks up next
 
-- Await owner live Edge verification & sign-off for **Phase 1** (plus deferred Phase 0 Access +
-  D1/R2 health confirmation on the custom domain).
-- Once signed off, begin **Phase 2 — AI Capture, Evidence Vault & Claim Bundles** (audit/plan first
-  for owner sign-off):
-  - R2 attachment upload/preview/delete (`/api/items/:id/attachments`).
-  - Server-side Gemini extraction for pasted order emails, PDF invoices, receipt photos, and serial
-    sticker photos; multi-item order splitting.
-  - Download **Claim Bundle (.zip)** packaging `claim-packet.md` + attached R2 files.
+- Begin **Phase 2 — AI Capture, Evidence Vault & Claim Bundles** (audit/plan first for owner
+  sign-off per `AGENTS-global.md`):
+  - R2 attachment upload/preview/delete (`/api/items/:id/attachments` and
+    `/api/items/:id/attachments/:attachmentId`) wired to the `VAULT` R2 bucket and `attachments` D1
+    table (already provisioned in `0001_initial.sql`).
+  - Server-side Gemini extraction endpoint (API key stored as Cloudflare Pages secret; strict Zod
+    validation; user-triggered only) for pasted order confirmation emails, PDF invoices, receipt
+    photos, and serial number sticker photos; multi-item order splitting sharing one receipt/order.
+  - **Download Claim Bundle (.zip)** packaging `claim-packet.md` + attached R2 vault files.
+  - Update Claim-Readiness UI to show real R2 attachment status and allow uploading missing docs
+    directly from Item Detail.
+- Note for next session: Owner deferred live Edge verification for Phases 0 and 1, so include
+  confirming Cloudflare Access sign-in, D1/R2 health (`Presets & Settings`), and core item/vault
+  flows alongside Phase 2 Edge + iPad/mobile Safari verification.
 
 ## Layout
 
@@ -99,5 +101,6 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   initial `SPEC.md`.
 - 2026-12-28: Completed Phase 0 implementation (scaffold, D1 schema & remote migration, R2 bucket,
   Pages Functions CRUD API, Presets UI, Cloudflare Pages + Access provisioning).
-- 2026-12-28: Completed Phase 1 implementation (Items & Actions API, stacked coverage engine,
-  Claim-Readiness, LLM Claim Packet generator, Home Action Queue, Vault, and Coverage Timeline UI).
+- 2026-12-28: Completed and signed off Phase 1 (Items & Actions API, stacked coverage engine,
+  Claim-Readiness, LLM Claim Packet generator, Home Action Queue, Vault, and Coverage Timeline UI;
+  live Edge verification deferred by owner).
