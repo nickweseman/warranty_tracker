@@ -13,42 +13,41 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - **Phase 0 — Foundation & Hosting**: **Signed off** by owner on 2026-12-28 (commit `608bbbf`).
 - **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Signed off** by owner on
   2026-12-28 (commit `408e444`).
-- **Phase 2 — AI Capture, Evidence Vault & Claim Bundles**: **Implemented, awaiting owner
-  live verification & sign-off**.
-  - Shipped:
-    - R2 Evidence Vault API (`functions/api/items/[id]/attachments/index.ts`,
-      `functions/api/items/[id]/attachments/[attachmentId].ts`) with MIME allowlist, 15 MB cap,
-      inline preview + download, delete, and automatic R2 cleanup on `DELETE /api/items/:id`.
-    - Server-side Gemini AI extraction endpoint (`functions/api/extract.ts`) using `GEMINI_API_KEY`
-      Cloudflare Pages secret (default model `gemini-2.5-flash`, overridable via `GEMINI_MODEL`),
-      supporting `purchase` (email text, PDF invoice, screenshot, paper receipt photo; multi-item
-      splitting; strict Zod validation + PAN stripping) and `serial` (box/device sticker OCR).
-      `GET /api/health` now also reports `ai: 'ok' | 'unconfigured'`.
-    - Claim Bundle `.zip` endpoint (`functions/api/items/[id]/bundle.ts`) using `fflate` to
-      package `claim-packet.md` + all attached R2 files for the item.
-    - Frontend: `EvidenceVault.tsx` (upload, inline image/PDF preview, download, delete, Snap
-      Serial Sticker OCR, clickable missing-doc pills in Claim-Readiness), `AiCaptureView.tsx`
-      (email/PDF/photo capture + multi-item order splitter sharing one receipt + preset/card
-      auto-matching), Serial Sticker OCR in `ItemForm.tsx`, and **Download Bundle (.zip)** on
-      every coverage layer in `ItemDetail.tsx`.
-  - Verification so far: `npm run typecheck`, `npm test`, `npm run build`, and
-    `npm run cf:build:functions` all passed locally; live Edge + iPad Safari verification and
-    `GEMINI_API_KEY` Cloudflare Pages secret setup remain for owner sign-off.
+- **Phase 2 — AI Capture, Evidence Vault & Claim Bundles**: **Signed off** by owner on 2026-12-28
+  (implementation commits `148485b`, `af34dd0`).
+  - Shipped: R2 Evidence Vault API (`functions/api/items/[id]/attachments/` + R2 cleanup on item
+    delete), server-side Gemini extraction endpoint (`functions/api/extract.ts`, `GEMINI_API_KEY`
+    Pages secret, default `gemini-2.5-flash`, `purchase` + `serial` modes with strict Zod
+    validation & PAN stripping, `ai` status in `/api/health`), `.zip` Claim Bundle endpoint
+    (`functions/api/items/[id]/bundle.ts` via `fflate`), and frontend `EvidenceVault.tsx`,
+    `AiCaptureView.tsx` (multi-item splitting sharing one receipt + preset/card auto-matching),
+    Serial Sticker OCR in `ItemForm.tsx`/`ItemDetail.tsx`, and **Download Bundle (.zip)** buttons.
+  - Verification: `npm run typecheck`, `npm test` (27/27), `npm run build`, `npm ci`,
+    `npm run cf:build:functions` (routes inspected), and unauthenticated `302` to Cloudflare Access
+    on `/`, `/api/items`, and `/api/extract` passed. Owner verified live deployment in Edge:
+    `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind Cloudflare Access. (End-to-end live
+    AI extraction, R2 file preview/delete, `.zip` download, and iPad Safari checks were deferred by
+    owner at sign-off.)
 - Test count: **27** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6) —
   all passing.
 
 ## Where work picks up next
 
-- Owner sets `GEMINI_API_KEY` secret on the `warranty-tracker` Cloudflare Pages project and
-  completes live **Edge** + **iPad Safari** verification for Phase 2 (plus deferred Phase 0/1
-  live checks: Cloudflare Access sign-in, D1/R2/AI health in `Presets & Settings`, core item &
-  vault flow, online email/PDF AI capture + multi-item split, in-person receipt + serial photo
-  capture, R2 preview/delete, and `.zip` Claim Bundle download).
-- Once Phase 2 is signed off, begin **Phase 3 — Proactive Alert Worker & Claim Tracking**
-  (audit/plan first): Cloudflare Cron Worker evaluating deadlines in `America/Chicago` with
-  `alert_log` deduplication and **Email** delivery containing embedded LLM Claim Packets, plus
-  active claim/return tracking fields and full JSON + attachments backup/restore.
+- Begin **Phase 3 — Proactive Alert Worker & Claim Tracking** (audit/plan first for owner sign-off
+  per `AGENTS-global.md`):
+  - Standalone Cloudflare Cron Worker (`workers/alerts/`) bound to the same D1 database
+    (`warranty-tracker-db`), running daily at 8:00 AM `America/Chicago`, evaluating upcoming
+    deadlines (`return_7d`, `return_2d`, `return_0d`, `warranty_30d`, `warranty_7d`,
+    `refund_watchdog_10d`), respecting `alerts_muted` / `snoozed_until` / `status`, and
+    deduplicating via `alert_log.dedupe_key`.
+  - **Email** delivery (approved decision in `SPEC.md`, 2026-12-28 — no push channel required for
+    initial build) embedding the ready-to-paste **LLM Claim Packet** plus deep links to open the
+    item / Keep It / Snooze. (Audit & confirm email sender provider/config with owner during Phase
+    3 plan, e.g. Resend / Cloudflare Email Routing / Email Sending.)
+  - Active Claim / Return tracking UI & API enhancements (claim #, RMA #, carrier tracking,
+    opened date, notes, refund watchdog surfacing).
+  - Full JSON + attachments backup/export and restore.
 
 ## Layout
 
@@ -116,6 +115,7 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - 2026-12-28: Completed and signed off Phase 1 (Items & Actions API, stacked coverage engine,
   Claim-Readiness, LLM Claim Packet generator, Home Action Queue, Vault, and Coverage Timeline UI;
   live Edge verification deferred by owner).
-- 2026-12-28: Implemented Phase 2 (R2 Evidence Vault upload/preview/delete, server-side Gemini AI
-  capture & serial sticker OCR, multi-item order splitting, and `.zip` Claim Bundle downloads;
-  awaiting owner `GEMINI_API_KEY` setup and live Edge + iPad Safari verification).
+- 2026-12-28: Completed and signed off Phase 2 (R2 Evidence Vault upload/preview/delete,
+  server-side Gemini AI capture & serial sticker OCR, multi-item order splitting, and `.zip` Claim
+  Bundle downloads; owner verified live `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind
+  Cloudflare Access).
