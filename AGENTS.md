@@ -10,16 +10,16 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 
 ## Status (as of 2026-12-28)
 
-- Project initialized with day-one repository files and initial `SPEC.md`.
+- Project initialized with day-one repository files and owner-approved `SPEC.md` (alert channel: Email).
+- GitHub repo `warranty_tracker` created with default branch `master`.
 - No application code written yet.
 - Test count: 0 (no test suite scaffolded yet).
 
 ## Where work picks up next
 
-- Awaiting owner review and sign-off on `SPEC.md` (confirming alert channels, Phase 0 scope, and
-  whether Phase 4 extensions stay in the roadmap).
-- Once approved, begin **Phase 0 — Foundation & Hosting** (Vite + React + TypeScript + Vitest
-  scaffold, D1/R2 setup, Cloudflare Pages + Access deploy, and Card/Retailer/Plan preset CRUD).
+- Ready to begin **Phase 0 — Foundation & Hosting** (Vite + React + TypeScript + Vitest scaffold,
+  D1/R2 setup, Cloudflare Pages + Access deploy, `Build <sha>` footer, and Card/Retailer/Plan
+  preset CRUD).
 
 ## Layout
 

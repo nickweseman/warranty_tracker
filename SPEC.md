@@ -181,4 +181,5 @@ Each item has 1..N coverage layers, either auto-computed from presets or manuall
 
 ## Approved Decisions
 
-*(None yet — awaiting owner sign-off on initial specification.)*
+- **2026-12-28**: Initial specification and phased roadmap (Phases 0–4) approved by owner.
+- **2026-12-28**: Phase 3 alert delivery channel is **Email** (no push channel required for initial build).
