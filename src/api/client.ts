@@ -1,4 +1,7 @@
 import type {
+  ItemAction,
+  ItemInput,
+  ItemWithDetails,
   PaymentCard,
   PaymentCardInput,
   PlanTemplate,
@@ -112,4 +115,36 @@ export const api = {
     apiFetch<{ deleted: boolean; id: string }>(`/api/plans/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+
+  listItems: async () => (await apiFetch<{ items: ItemWithDetails[] }>('/api/items')).items,
+  getItem: async (id: string) =>
+    (await apiFetch<{ item: ItemWithDetails }>(`/api/items/${encodeURIComponent(id)}`)).item,
+  createItem: async (input: ItemInput) =>
+    (
+      await apiFetch<{ item: ItemWithDetails }>('/api/items', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      })
+    ).item,
+  updateItem: async (id: string, input: ItemInput) =>
+    (
+      await apiFetch<{ item: ItemWithDetails }>(`/api/items/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      })
+    ).item,
+  deleteItem: async (id: string) =>
+    apiFetch<{ deleted: boolean; id: string }>(`/api/items/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  runItemAction: async (id: string, action: ItemAction) =>
+    (
+      await apiFetch<{ item: ItemWithDetails }>(
+        `/api/items/${encodeURIComponent(id)}/actions`,
+        {
+          method: 'POST',
+          body: JSON.stringify(action),
+        }
+      )
+    ).item,
 };

@@ -1,9 +1,17 @@
 import {
+  activeClaimSchema,
   extendedWarrantyBenefitSchema,
   holidayWindowSchema,
   purchaseProtectionBenefitSchema,
   requiredDocsSchema,
   returnProtectionBenefitSchema,
+  type AttachmentKind,
+  type AttachmentSummary,
+  type CoverageLayer,
+  type CoverageLayerKind,
+  type Item,
+  type ItemChannel,
+  type ItemStatus,
   type PaymentCard,
   type PlanTemplate,
   type RetailerPreset,
@@ -109,5 +117,135 @@ export function mapPlanTemplateRow(row: PlanTemplateRow): PlanTemplate {
     requiredDocs: requiredDocsSchema.parse(safeJsonParse(row.required_docs_json, [])),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export interface ItemRow {
+  id: string;
+  name: string;
+  brand: string | null;
+  model: string | null;
+  serial_number: string | null;
+  category: string | null;
+  notes: string | null;
+  channel: ItemChannel;
+  merchant_name: string;
+  retailer_preset_id: string | null;
+  order_number: string | null;
+  purchase_date: string;
+  delivery_date: string | null;
+  subtotal_usd: number | null;
+  tax_usd: number | null;
+  total_usd: number | null;
+  currency: string;
+  payment_card_id: string | null;
+  order_url: string | null;
+  status: ItemStatus;
+  refund_expected_usd: number | null;
+  refund_confirmed_date: string | null;
+  active_claim_json: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoverageLayerRow {
+  id: string;
+  item_id: string;
+  kind: CoverageLayerKind;
+  provider_name: string;
+  policy_number: string | null;
+  start_date: string;
+  end_date: string;
+  free_return: number | null;
+  deductible_usd: number | null;
+  coverage_cap_usd: number | null;
+  portal_url: string | null;
+  phone: string | null;
+  terms_summary: string | null;
+  required_docs_json: string;
+  alerts_muted: number;
+  snoozed_until: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AttachmentRow {
+  id: string;
+  item_id: string;
+  kind: AttachmentKind;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  r2_key: string;
+  uploaded_at: string;
+}
+
+export function mapItemRow(row: ItemRow): Item {
+  const rawClaim = safeJsonParse(row.active_claim_json, null);
+  const activeClaim = rawClaim ? activeClaimSchema.parse(rawClaim) : null;
+
+  return {
+    id: row.id,
+    name: row.name,
+    brand: row.brand ?? undefined,
+    model: row.model ?? undefined,
+    serialNumber: row.serial_number ?? undefined,
+    category: row.category ?? undefined,
+    notes: row.notes ?? undefined,
+    channel: row.channel,
+    merchantName: row.merchant_name,
+    retailerPresetId: row.retailer_preset_id ?? undefined,
+    orderNumber: row.order_number ?? undefined,
+    purchaseDate: row.purchase_date,
+    deliveryDate: row.delivery_date ?? undefined,
+    subtotalUsd: row.subtotal_usd === null ? undefined : Number(row.subtotal_usd),
+    taxUsd: row.tax_usd === null ? undefined : Number(row.tax_usd),
+    totalUsd: row.total_usd === null ? undefined : Number(row.total_usd),
+    currency: row.currency,
+    paymentCardId: row.payment_card_id ?? undefined,
+    orderUrl: row.order_url ?? undefined,
+    status: row.status,
+    refundExpectedUsd:
+      row.refund_expected_usd === null ? undefined : Number(row.refund_expected_usd),
+    refundConfirmedDate: row.refund_confirmed_date ?? undefined,
+    activeClaim,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapCoverageLayerRow(row: CoverageLayerRow): CoverageLayer {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    kind: row.kind,
+    providerName: row.provider_name,
+    policyNumber: row.policy_number ?? undefined,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    freeReturn: row.free_return === null ? undefined : Boolean(row.free_return),
+    deductibleUsd: row.deductible_usd === null ? undefined : Number(row.deductible_usd),
+    coverageCapUsd: row.coverage_cap_usd === null ? undefined : Number(row.coverage_cap_usd),
+    portalUrl: row.portal_url ?? undefined,
+    phone: row.phone ?? undefined,
+    termsSummary: row.terms_summary ?? undefined,
+    requiredDocs: requiredDocsSchema.parse(safeJsonParse(row.required_docs_json, [])),
+    alertsMuted: Boolean(row.alerts_muted),
+    snoozedUntil: row.snoozed_until ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapAttachmentRow(row: AttachmentRow): AttachmentSummary {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    kind: row.kind,
+    filename: row.filename,
+    mimeType: row.mime_type,
+    sizeBytes: Number(row.size_bytes),
+    r2Key: row.r2_key,
+    uploadedAt: row.uploaded_at,
   };
 }

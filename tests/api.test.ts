@@ -4,6 +4,9 @@ import type { Env } from '../functions/_lib/env';
 import * as cardsIndex from '../functions/api/cards/index';
 import * as cardsId from '../functions/api/cards/[id]';
 import * as healthRoute from '../functions/api/health';
+import * as itemsId from '../functions/api/items/[id]';
+import * as itemsActions from '../functions/api/items/[id]/actions';
+import * as itemsIndex from '../functions/api/items/index';
 import * as plansIndex from '../functions/api/plans/index';
 import * as plansId from '../functions/api/plans/[id]';
 import * as retailersIndex from '../functions/api/retailers/index';
@@ -16,6 +19,9 @@ function createMockD1(): D1Database {
     payment_cards: new Map(),
     retailer_presets: new Map(),
     plan_templates: new Map(),
+    items: new Map(),
+    coverage_layers: new Map(),
+    attachments: new Map(),
   };
 
   function makeStatement(sql: string, bindings: unknown[] = []) {
@@ -39,9 +45,22 @@ function createMockD1(): D1Database {
           const row = table.get(String(bindings[0]));
           return row ? ({ id: row.id } as T) : null;
         }
+        if (normalized === 'SELECT id FROM coverage_layers WHERE id = ? AND item_id = ?') {
+          const row = tables.coverage_layers.get(String(bindings[0]));
+          if (row && row.item_id === String(bindings[1])) return { id: row.id } as T;
+          return null;
+        }
         throw new Error(`Unhandled first() SQL: ${normalized}`);
       },
       async all<T = Row>(): Promise<{ results: T[] }> {
+        const selectByItem = normalized.match(/^SELECT \* FROM (\w+) WHERE item_id = \? ORDER BY/);
+        if (selectByItem) {
+          const table = tables[selectByItem[1]];
+          const results = Array.from(table.values()).filter(
+            (r) => String(r.item_id) === String(bindings[0])
+          );
+          return { results: results as T[] };
+        }
         const selectAll = normalized.match(/^SELECT \* FROM (\w+) ORDER BY (\w+)/);
         if (selectAll) {
           const table = tables[selectAll[1]];
@@ -215,6 +234,227 @@ function createMockD1(): D1Database {
             required_docs_json,
             updated_at,
           });
+          return { success: true };
+        }
+        if (normalized.startsWith('INSERT INTO items')) {
+          const [
+            id,
+            name,
+            brand,
+            model,
+            serial_number,
+            category,
+            notes,
+            channel,
+            merchant_name,
+            retailer_preset_id,
+            order_number,
+            purchase_date,
+            delivery_date,
+            subtotal_usd,
+            tax_usd,
+            total_usd,
+            currency,
+            payment_card_id,
+            order_url,
+            status,
+            refund_expected_usd,
+            refund_confirmed_date,
+            active_claim_json,
+            created_at,
+            updated_at,
+          ] = bindings;
+          tables.items.set(String(id), {
+            id,
+            name,
+            brand,
+            model,
+            serial_number,
+            category,
+            notes,
+            channel,
+            merchant_name,
+            retailer_preset_id,
+            order_number,
+            purchase_date,
+            delivery_date,
+            subtotal_usd,
+            tax_usd,
+            total_usd,
+            currency,
+            payment_card_id,
+            order_url,
+            status,
+            refund_expected_usd,
+            refund_confirmed_date,
+            active_claim_json,
+            created_at,
+            updated_at,
+          });
+          return { success: true };
+        }
+        if (normalized.startsWith('UPDATE items SET name = ?')) {
+          const [
+            name,
+            brand,
+            model,
+            serial_number,
+            category,
+            notes,
+            channel,
+            merchant_name,
+            retailer_preset_id,
+            order_number,
+            purchase_date,
+            delivery_date,
+            subtotal_usd,
+            tax_usd,
+            total_usd,
+            currency,
+            payment_card_id,
+            order_url,
+            status,
+            refund_expected_usd,
+            refund_confirmed_date,
+            active_claim_json,
+            updated_at,
+            id,
+          ] = bindings;
+          const prev = tables.items.get(String(id))!;
+          tables.items.set(String(id), {
+            ...prev,
+            name,
+            brand,
+            model,
+            serial_number,
+            category,
+            notes,
+            channel,
+            merchant_name,
+            retailer_preset_id,
+            order_number,
+            purchase_date,
+            delivery_date,
+            subtotal_usd,
+            tax_usd,
+            total_usd,
+            currency,
+            payment_card_id,
+            order_url,
+            status,
+            refund_expected_usd,
+            refund_confirmed_date,
+            active_claim_json,
+            updated_at,
+          });
+          return { success: true };
+        }
+        if (normalized === 'UPDATE items SET status = ?, updated_at = ? WHERE id = ?') {
+          const [status, updated_at, id] = bindings;
+          const prev = tables.items.get(String(id))!;
+          tables.items.set(String(id), { ...prev, status, updated_at });
+          return { success: true };
+        }
+        if (
+          normalized ===
+          'UPDATE items SET status = ?, refund_expected_usd = ?, active_claim_json = ?, updated_at = ? WHERE id = ?'
+        ) {
+          const [status, refund_expected_usd, active_claim_json, updated_at, id] = bindings;
+          const prev = tables.items.get(String(id))!;
+          tables.items.set(String(id), {
+            ...prev,
+            status,
+            refund_expected_usd,
+            active_claim_json,
+            updated_at,
+          });
+          return { success: true };
+        }
+        if (
+          normalized ===
+          'UPDATE items SET status = ?, refund_confirmed_date = ?, updated_at = ? WHERE id = ?'
+        ) {
+          const [status, refund_confirmed_date, updated_at, id] = bindings;
+          const prev = tables.items.get(String(id))!;
+          tables.items.set(String(id), { ...prev, status, refund_confirmed_date, updated_at });
+          return { success: true };
+        }
+        if (
+          normalized ===
+          'UPDATE items SET status = ?, active_claim_json = ?, updated_at = ? WHERE id = ?'
+        ) {
+          const [status, active_claim_json, updated_at, id] = bindings;
+          const prev = tables.items.get(String(id))!;
+          tables.items.set(String(id), { ...prev, status, active_claim_json, updated_at });
+          return { success: true };
+        }
+        if (normalized.startsWith('INSERT INTO coverage_layers')) {
+          const [
+            id,
+            item_id,
+            kind,
+            provider_name,
+            policy_number,
+            start_date,
+            end_date,
+            free_return,
+            deductible_usd,
+            coverage_cap_usd,
+            portal_url,
+            phone,
+            terms_summary,
+            required_docs_json,
+            alerts_muted,
+            snoozed_until,
+            created_at,
+            updated_at,
+          ] = bindings;
+          tables.coverage_layers.set(String(id), {
+            id,
+            item_id,
+            kind,
+            provider_name,
+            policy_number,
+            start_date,
+            end_date,
+            free_return,
+            deductible_usd,
+            coverage_cap_usd,
+            portal_url,
+            phone,
+            terms_summary,
+            required_docs_json,
+            alerts_muted,
+            snoozed_until,
+            created_at,
+            updated_at,
+          });
+          return { success: true };
+        }
+        if (
+          normalized ===
+          'UPDATE coverage_layers SET snoozed_until = ?, updated_at = ? WHERE id = ? AND item_id = ?'
+        ) {
+          const [snoozed_until, updated_at, id] = bindings;
+          const prev = tables.coverage_layers.get(String(id))!;
+          tables.coverage_layers.set(String(id), { ...prev, snoozed_until, updated_at });
+          return { success: true };
+        }
+        if (
+          normalized ===
+          'UPDATE coverage_layers SET alerts_muted = ?, updated_at = ? WHERE id = ? AND item_id = ?'
+        ) {
+          const [alerts_muted, updated_at, id] = bindings;
+          const prev = tables.coverage_layers.get(String(id))!;
+          tables.coverage_layers.set(String(id), { ...prev, alerts_muted, updated_at });
+          return { success: true };
+        }
+        if (normalized === 'DELETE FROM coverage_layers WHERE item_id = ?') {
+          for (const [key, row] of tables.coverage_layers.entries()) {
+            if (row.item_id === String(bindings[0])) {
+              tables.coverage_layers.delete(key);
+            }
+          }
           return { success: true };
         }
         const del = normalized.match(/^DELETE FROM (\w+) WHERE id = \?$/);
@@ -480,5 +720,158 @@ describe('3rd-party plan templates CRUD API', () => {
       )
     );
     expect(delRes.status).toBe(200);
+  });
+});
+
+describe('Items & Actions API', () => {
+  it('creates, updates, runs lifecycle actions, and deletes an item with coverage layers', async () => {
+    const env = makeEnv();
+
+    const createRes = await itemsIndex.onRequestPost(
+      makeCtx(
+        new Request('https://example.test/api/items', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'Example Espresso Machine',
+            brand: 'Acme',
+            model: 'ESP-100',
+            serialNumber: 'SN-100',
+            channel: 'online',
+            merchantName: 'Example Store',
+            orderNumber: 'ORD-100',
+            purchaseDate: '2026-12-10',
+            deliveryDate: '2026-12-14',
+            totalUsd: 499.99,
+            coverageLayers: [
+              {
+                kind: 'merchant_return',
+                providerName: 'Example Store',
+                startDate: '2026-12-14',
+                endDate: '2027-01-13',
+                freeReturn: true,
+                requiredDocs: ['receipt', 'order_number'],
+              },
+              {
+                kind: 'manufacturer_warranty',
+                providerName: 'Acme',
+                startDate: '2026-12-14',
+                endDate: '2027-12-14',
+                requiredDocs: ['receipt', 'serial_number'],
+              },
+            ],
+          }),
+        }),
+        env
+      )
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      item: {
+        id: string;
+        status: string;
+        coverageLayers: Array<{ id: string; kind: string; snoozedUntil?: string }>;
+      };
+    };
+    expect(created.item.coverageLayers).toHaveLength(2);
+    const returnLayerId = created.item.coverageLayers.find(
+      (l) => l.kind === 'merchant_return'
+    )!.id;
+
+    // Snooze layer
+    const snoozeRes = await itemsActions.onRequestPost(
+      makeCtx(
+        new Request(`https://example.test/api/items/${created.item.id}/actions`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'snooze_layer',
+            layerId: returnLayerId,
+            snoozedUntil: '2027-01-04',
+          }),
+        }),
+        env,
+        { id: created.item.id }
+      )
+    );
+    expect(snoozeRes.status).toBe(200);
+    const snoozed = (await snoozeRes.json()) as {
+      item: { coverageLayers: Array<{ id: string; snoozedUntil?: string }> };
+    };
+    expect(
+      snoozed.item.coverageLayers.find((l) => l.id === returnLayerId)?.snoozedUntil
+    ).toBe('2027-01-04');
+
+    // Keep It (dismiss return)
+    const keepRes = await itemsActions.onRequestPost(
+      makeCtx(
+        new Request(`https://example.test/api/items/${created.item.id}/actions`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'dismiss_return' }),
+        }),
+        env,
+        { id: created.item.id }
+      )
+    );
+    expect(keepRes.status).toBe(200);
+    const kept = (await keepRes.json()) as { item: { status: string } };
+    expect(kept.item.status).toBe('return_dismissed');
+
+    // Start return & confirm refund
+    const startRetRes = await itemsActions.onRequestPost(
+      makeCtx(
+        new Request(`https://example.test/api/items/${created.item.id}/actions`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'start_return',
+            refundExpectedUsd: 499.99,
+            rmaNumber: 'RMA-99',
+          }),
+        }),
+        env,
+        { id: created.item.id }
+      )
+    );
+    expect(startRetRes.status).toBe(200);
+    const pending = (await startRetRes.json()) as {
+      item: { status: string; activeClaim?: { rmaNumber?: string } };
+    };
+    expect(pending.item.status).toBe('return_pending_refund');
+    expect(pending.item.activeClaim?.rmaNumber).toBe('RMA-99');
+
+    const confirmRes = await itemsActions.onRequestPost(
+      makeCtx(
+        new Request(`https://example.test/api/items/${created.item.id}/actions`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'confirm_refund',
+            refundConfirmedDate: '2026-12-28',
+          }),
+        }),
+        env,
+        { id: created.item.id }
+      )
+    );
+    expect(confirmRes.status).toBe(200);
+    const returned = (await confirmRes.json()) as {
+      item: { status: string; refundConfirmedDate?: string };
+    };
+    expect(returned.item.status).toBe('returned');
+    expect(returned.item.refundConfirmedDate).toBe('2026-12-28');
+
+    // Delete item cascades layers
+    const delRes = await itemsId.onRequestDelete(
+      makeCtx(
+        new Request(`https://example.test/api/items/${created.item.id}`, { method: 'DELETE' }),
+        env,
+        { id: created.item.id }
+      )
+    );
+    expect(delRes.status).toBe(200);
+
+    const missingRes = await itemsId.onRequestGet(
+      makeCtx(new Request(`https://example.test/api/items/${created.item.id}`), env, {
+        id: created.item.id,
+      })
+    );
+    expect(missingRes.status).toBe(404);
   });
 });

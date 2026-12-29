@@ -1,36 +1,56 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PaymentCard, PlanTemplate, RetailerPreset } from '../shared/schemas';
+import { getTodayChicagoIso } from '../shared/coverageEngine';
+import type {
+  ItemWithDetails,
+  PaymentCard,
+  PlanTemplate,
+  RetailerPreset,
+} from '../shared/schemas';
 import { api, type HealthResponse } from './api/client';
 import { BuildFooter } from './components/BuildFooter';
+import { HomeActionQueue } from './components/HomeActionQueue';
+import { ItemDetail } from './components/ItemDetail';
+import { ItemForm } from './components/ItemForm';
 import { PaymentCardsTab } from './components/PaymentCardsTab';
 import { PlansTab } from './components/PlansTab';
 import { RetailersTab } from './components/RetailersTab';
+import { VaultView } from './components/VaultView';
 
-type Section = 'overview' | 'presets';
+type Section = 'home' | 'vault' | 'presets';
 type PresetTab = 'cards' | 'retailers' | 'plans';
+type ItemViewMode =
+  | { kind: 'none' }
+  | { kind: 'add' }
+  | { kind: 'detail'; itemId: string }
+  | { kind: 'edit'; itemId: string };
 
 export function App() {
-  const [section, setSection] = useState<Section>('presets');
+  const [section, setSection] = useState<Section>('home');
   const [presetTab, setPresetTab] = useState<PresetTab>('cards');
+  const [itemMode, setItemMode] = useState<ItemViewMode>({ kind: 'none' });
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
+  const [items, setItems] = useState<ItemWithDetails[]>([]);
   const [cards, setCards] = useState<PaymentCard[]>([]);
   const [retailers, setRetailers] = useState<RetailerPreset[]>([]);
   const [plans, setPlans] = useState<PlanTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const todayIso = getTodayChicagoIso();
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [h, c, r, p] = await Promise.all([
+      const [h, it, c, r, p] = await Promise.all([
         api.health().catch((err) => {
           setHealthError(err instanceof Error ? err.message : 'Health check unavailable');
           return null;
         }),
+        api.listItems(),
         api.listCards(),
         api.listRetailers(),
         api.listPlans(),
@@ -39,6 +59,7 @@ export function App() {
         setHealth(h);
         setHealthError(null);
       }
+      setItems(it);
       setCards(c);
       setRetailers(r);
       setPlans(p);
@@ -52,6 +73,16 @@ export function App() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  function navigateSection(next: Section) {
+    setSection(next);
+    setItemMode({ kind: 'none' });
+  }
+
+  const activeItem =
+    itemMode.kind === 'detail' || itemMode.kind === 'edit'
+      ? items.find((i) => i.id === itemMode.itemId) ?? null
+      : null;
 
   return (
     <div className="app-shell">
@@ -69,15 +100,22 @@ export function App() {
           <nav className="nav-tabs" aria-label="Main navigation">
             <button
               type="button"
-              className={`nav-tab ${section === 'overview' ? 'active' : ''}`}
-              onClick={() => setSection('overview')}
+              className={`nav-tab ${section === 'home' && itemMode.kind === 'none' ? 'active' : ''}`}
+              onClick={() => navigateSection('home')}
             >
-              Overview
+              Home
             </button>
             <button
               type="button"
-              className={`nav-tab ${section === 'presets' ? 'active' : ''}`}
-              onClick={() => setSection('presets')}
+              className={`nav-tab ${section === 'vault' || itemMode.kind !== 'none' ? 'active' : ''}`}
+              onClick={() => navigateSection('vault')}
+            >
+              Vault ({items.length})
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${section === 'presets' && itemMode.kind === 'none' ? 'active' : ''}`}
+              onClick={() => navigateSection('presets')}
             >
               Presets &amp; Settings
             </button>
@@ -95,58 +133,93 @@ export function App() {
           </div>
         )}
 
-        {section === 'overview' && (
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h2>Foundation Status (Phase 0)</h2>
-                <p className="muted">
-                  Configure your payment cards, retailer return rules, and 3rd-party plan templates
-                  now. Item tracking, coverage timelines, and LLM Claim Packets arrive in Phase 1.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setSection('presets')}
-              >
-                Manage Presets
-              </button>
-            </div>
-
-            <div className="stat-grid">
-              <div className="stat-card">
-                <span className="stat-label">Payment Cards</span>
-                <strong className="stat-value">{loading ? '—' : cards.length}</strong>
-                <span className="muted small">Extended warranty &amp; return protection</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Retailer Presets</span>
-                <strong className="stat-value">{loading ? '—' : retailers.length}</strong>
-                <span className="muted small">Return windows &amp; holiday rules</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">3rd-Party Plans</span>
-                <strong className="stat-value">{loading ? '—' : plans.length}</strong>
-                <span className="muted small">Protection plan templates</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Cloud Storage</span>
-                <strong className="stat-value">
-                  {health ? (health.ok ? 'Online' : 'Degraded') : healthError ? 'Error' : '—'}
-                </strong>
-                <span className="muted small">
-                  {health
-                    ? `D1: ${health.db} · R2: ${health.r2}`
-                    : healthError ?? 'Checking bindings...'}
+        {loading ? (
+          <div className="panel">
+            <p className="muted">Loading vault from D1...</p>
+          </div>
+        ) : itemMode.kind === 'add' ? (
+          <ItemForm
+            cards={cards}
+            retailers={retailers}
+            plans={plans}
+            onSave={async (input) => {
+              const created = await api.createItem(input);
+              setItems((prev) => [created, ...prev]);
+              setItemMode({ kind: 'detail', itemId: created.id });
+            }}
+            onCancel={() => setItemMode({ kind: 'none' })}
+          />
+        ) : itemMode.kind === 'edit' && activeItem ? (
+          <ItemForm
+            initialItem={activeItem}
+            cards={cards}
+            retailers={retailers}
+            plans={plans}
+            onSave={async (input) => {
+              const updated = await api.updateItem(activeItem.id, input);
+              setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+              setItemMode({ kind: 'detail', itemId: updated.id });
+            }}
+            onCancel={() => setItemMode({ kind: 'detail', itemId: activeItem.id })}
+          />
+        ) : itemMode.kind === 'detail' && activeItem ? (
+          <ItemDetail
+            item={activeItem}
+            cards={cards}
+            retailers={retailers}
+            todayIso={todayIso}
+            onBack={() => setItemMode({ kind: 'none' })}
+            onEdit={() => setItemMode({ kind: 'edit', itemId: activeItem.id })}
+            onDelete={async () => {
+              await api.deleteItem(activeItem.id);
+              setItems((prev) => prev.filter((i) => i.id !== activeItem.id));
+              setItemMode({ kind: 'none' });
+            }}
+            onAction={async (action) => {
+              const updated = await api.runItemAction(activeItem.id, action);
+              setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+            }}
+          />
+        ) : section === 'home' ? (
+          <HomeActionQueue
+            items={items}
+            cards={cards}
+            retailers={retailers}
+            todayIso={todayIso}
+            onAddItem={() => setItemMode({ kind: 'add' })}
+            onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
+            onItemAction={async (itemId, action) => {
+              const updated = await api.runItemAction(itemId, action);
+              setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+            }}
+          />
+        ) : section === 'vault' ? (
+          <VaultView
+            items={items}
+            cards={cards}
+            retailers={retailers}
+            todayIso={todayIso}
+            onAddItem={() => setItemMode({ kind: 'add' })}
+            onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
+          />
+        ) : (
+          <>
+            <div className="panel" style={{ marginBottom: '1rem' }}>
+              <div className="preset-card-head">
+                <div>
+                  <strong>Cloud Storage Status</strong>
+                  <p className="muted small">
+                    {health
+                      ? `D1: ${health.db} · R2: ${health.r2} · Build ${health.buildSha}`
+                      : healthError ?? 'Checking bindings...'}
+                  </p>
+                </div>
+                <span className={`pill ${health?.ok ? 'pill-ready' : 'pill-warn'}`}>
+                  {health ? (health.ok ? 'Online' : 'Degraded') : 'Unknown'}
                 </span>
               </div>
             </div>
-          </section>
-        )}
 
-        {section === 'presets' && (
-          <>
             <div className="subtabs" role="tablist" aria-label="Preset categories">
               <button
                 type="button"
@@ -177,84 +250,76 @@ export function App() {
               </button>
             </div>
 
-            {loading ? (
-              <div className="panel">
-                <p className="muted">Loading presets from D1...</p>
-              </div>
-            ) : (
-              <>
-                {presetTab === 'cards' && (
-                  <PaymentCardsTab
-                    cards={cards}
-                    onCreate={async (input) => {
-                      const created = await api.createCard(input);
-                      setCards((prev) =>
-                        [...prev, created].sort((a, b) => a.nickname.localeCompare(b.nickname))
-                      );
-                    }}
-                    onUpdate={async (id, input) => {
-                      const updated = await api.updateCard(id, input);
-                      setCards((prev) =>
-                        prev
-                          .map((c) => (c.id === id ? updated : c))
-                          .sort((a, b) => a.nickname.localeCompare(b.nickname))
-                      );
-                    }}
-                    onDelete={async (id) => {
-                      await api.deleteCard(id);
-                      setCards((prev) => prev.filter((c) => c.id !== id));
-                    }}
-                  />
-                )}
+            {presetTab === 'cards' && (
+              <PaymentCardsTab
+                cards={cards}
+                onCreate={async (input) => {
+                  const created = await api.createCard(input);
+                  setCards((prev) =>
+                    [...prev, created].sort((a, b) => a.nickname.localeCompare(b.nickname))
+                  );
+                }}
+                onUpdate={async (id, input) => {
+                  const updated = await api.updateCard(id, input);
+                  setCards((prev) =>
+                    prev
+                      .map((c) => (c.id === id ? updated : c))
+                      .sort((a, b) => a.nickname.localeCompare(b.nickname))
+                  );
+                }}
+                onDelete={async (id) => {
+                  await api.deleteCard(id);
+                  setCards((prev) => prev.filter((c) => c.id !== id));
+                }}
+              />
+            )}
 
-                {presetTab === 'retailers' && (
-                  <RetailersTab
-                    retailers={retailers}
-                    onCreate={async (input) => {
-                      const created = await api.createRetailer(input);
-                      setRetailers((prev) =>
-                        [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
-                      );
-                    }}
-                    onUpdate={async (id, input) => {
-                      const updated = await api.updateRetailer(id, input);
-                      setRetailers((prev) =>
-                        prev
-                          .map((r) => (r.id === id ? updated : r))
-                          .sort((a, b) => a.name.localeCompare(b.name))
-                      );
-                    }}
-                    onDelete={async (id) => {
-                      await api.deleteRetailer(id);
-                      setRetailers((prev) => prev.filter((r) => r.id !== id));
-                    }}
-                  />
-                )}
+            {presetTab === 'retailers' && (
+              <RetailersTab
+                retailers={retailers}
+                onCreate={async (input) => {
+                  const created = await api.createRetailer(input);
+                  setRetailers((prev) =>
+                    [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+                  );
+                }}
+                onUpdate={async (id, input) => {
+                  const updated = await api.updateRetailer(id, input);
+                  setRetailers((prev) =>
+                    prev
+                      .map((r) => (r.id === id ? updated : r))
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                  );
+                }}
+                onDelete={async (id) => {
+                  await api.deleteRetailer(id);
+                  setRetailers((prev) => prev.filter((r) => r.id !== id));
+                }}
+              />
+            )}
 
-                {presetTab === 'plans' && (
-                  <PlansTab
-                    plans={plans}
-                    onCreate={async (input) => {
-                      const created = await api.createPlan(input);
-                      setPlans((prev) =>
-                        [...prev, created].sort((a, b) => a.provider.localeCompare(b.provider))
-                      );
-                    }}
-                    onUpdate={async (id, input) => {
-                      const updated = await api.updatePlan(id, input);
-                      setPlans((prev) =>
-                        prev
-                          .map((p) => (p.id === id ? updated : p))
-                          .sort((a, b) => a.provider.localeCompare(b.provider))
-                      );
-                    }}
-                    onDelete={async (id) => {
-                      await api.deletePlan(id);
-                      setPlans((prev) => prev.filter((p) => p.id !== id));
-                    }}
-                  />
-                )}
-              </>
+            {presetTab === 'plans' && (
+              <PlansTab
+                plans={plans}
+                onCreate={async (input) => {
+                  const created = await api.createPlan(input);
+                  setPlans((prev) =>
+                    [...prev, created].sort((a, b) => a.provider.localeCompare(b.provider))
+                  );
+                }}
+                onUpdate={async (id, input) => {
+                  const updated = await api.updatePlan(id, input);
+                  setPlans((prev) =>
+                    prev
+                      .map((p) => (p.id === id ? updated : p))
+                      .sort((a, b) => a.provider.localeCompare(b.provider))
+                  );
+                }}
+                onDelete={async (id) => {
+                  await api.deletePlan(id);
+                  setPlans((prev) => prev.filter((p) => p.id !== id));
+                }}
+              />
             )}
           </>
         )}
