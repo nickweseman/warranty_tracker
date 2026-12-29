@@ -1,7 +1,9 @@
 import {
   activeClaimSchema,
   extendedWarrantyBenefitSchema,
+  extractedPurchaseSchema,
   holidayWindowSchema,
+  inboxDraftAttachmentSchema,
   purchaseProtectionBenefitSchema,
   requiredDocsSchema,
   returnProtectionBenefitSchema,
@@ -12,6 +14,8 @@ import {
   type AttachmentSummary,
   type CoverageLayer,
   type CoverageLayerKind,
+  type InboxDraft,
+  type InboxDraftStatus,
   type Item,
   type ItemChannel,
   type ItemStatus,
@@ -272,5 +276,53 @@ export function mapAlertLogRow(row: AlertLogRow): AlertLogEntry {
     channel: row.channel,
     sentAt: row.sent_at,
     dedupeKey: row.dedupe_key,
+  };
+}
+
+export interface InboxDraftRow {
+  id: string;
+  status: InboxDraftStatus;
+  from_address: string;
+  subject: string;
+  received_at: string;
+  message_id: string | null;
+  raw_text_excerpt: string | null;
+  extracted_json: string | null;
+  attachments_json: string;
+  extraction_error: string | null;
+  created_item_ids_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapInboxDraftRow(row: InboxDraftRow): InboxDraft {
+  const rawExtracted = safeJsonParse(row.extracted_json, null);
+  const extractedParsed = rawExtracted ? extractedPurchaseSchema.safeParse(rawExtracted) : null;
+  const rawAttachments = safeJsonParse(row.attachments_json, []);
+  const attachments = Array.isArray(rawAttachments)
+    ? rawAttachments
+        .map((a) => inboxDraftAttachmentSchema.safeParse(a))
+        .filter((r) => r.success)
+        .map((r) => r.data)
+    : [];
+  const rawCreated = safeJsonParse(row.created_item_ids_json, []);
+  const createdItemIds = Array.isArray(rawCreated)
+    ? rawCreated.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  return {
+    id: row.id,
+    status: row.status,
+    fromAddress: row.from_address,
+    subject: row.subject,
+    receivedAt: row.received_at,
+    messageId: row.message_id ?? undefined,
+    rawTextExcerpt: row.raw_text_excerpt ?? undefined,
+    extracted: extractedParsed?.success ? extractedParsed.data : null,
+    attachments,
+    extractionError: row.extraction_error ?? undefined,
+    createdItemIds,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

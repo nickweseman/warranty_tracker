@@ -18,44 +18,45 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   Gemini extraction (`purchase` + `serial` OCR, multi-item splitting), and `.zip` Claim Bundles;
   owner verified live `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind Cloudflare Access.
 - **Phase 3 — Proactive Alert Worker & Claim Tracking**: **Signed off** by owner on 2026-12-28
-  (implementation commit `eeed29a`).
-  - Shipped: shared DST-safe alert evaluation & email renderer (`shared/alertEngine.ts`, 8:00 AM
-    `America/Chicago` guard, `return_7d`/`return_2d`/`return_0d`/`warranty_30d`/`warranty_7d`/
-    `refund_watchdog_10d`, deterministic `dedupe_key`, embedded LLM Claim Packet + deep links),
-    standalone Cloudflare Cron Worker (`workers/alerts/`, deployed as `warranty-tracker-alerts`
-    with `DB` + Cloudflare Email Sending `EMAIL` binding, `workers_dev = false`, observability logs
-    & traces, crons `0 13 * * *` and `0 14 * * *`, secrets `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL`,
-    `APP_BASE_URL`), onboarded Cloudflare Email Sending subdomain (DNS `ready`: MX/SPF/DKIM/DMARC)
-    with verified owner destination address, Pages Functions `GET /api/alerts`,
-    `GET /api/backup/export` (`.zip` with `backup.json` + R2 files), `POST /api/backup/restore`
-    (merge/replace), `update_claim` action, and UI for **Open Warranty Claim**, editable
-    **Active Claim / Return Tracking**, Refund Watchdog (≥ 10d) & Open Claims in Home Action Queue,
-    email deep-link confirmation banner, and **Alerts & Backup** tab under Presets & Settings.
-  - Verification: `npm run typecheck`, `npm test` (33/33), `npm run build`,
-    `npm run cf:build:functions` (routes inspected), `npm run alerts:dry-run`, and unauthenticated
-    `302` to Cloudflare Access on `/`, `/api/health`, `/api/alerts`, and `/api/backup/export` all
-    passed. Live test alert email sent via Cloudflare Email Sending (received and verified by owner
-    with embedded Claim Packet), owner verified live deployment (`Build eeed29a`) in Edge, and
-    `ALERT_TO_EMAIL` updated to the verified primary owner inbox (live send queued/verified).
-    (Note: Cloudflare account Email Sending `recipient_mode` is `verified_only` on the free tier;
-    first scheduled 8:00 AM CT Cron sweep will fire once items with upcoming deadlines are added.)
-- Test count: **33** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
+  (commit `eeed29a`). Shipped DST-safe Cron Alert Worker (`warranty-tracker-alerts`), Cloudflare
+  Email Sending subdomain, Active Claim / Return tracking UI, Refund Watchdog, `GET /api/alerts`,
+  and `.zip` D1+R2 Backup/Restore.
+- **Phase 4 — Power-User Extensions (Dual-Auth MCP & Email Capture Inbox)**: **Implemented, awaiting
+  owner sign-off** (2026-12-28).
+  - Shipped:
+    1. **Dual-auth `/mcp` endpoint**: static bearer token (salted PBKDF2-SHA256 hash in
+       `MCP_BEARER_TOKEN_HASH`, constant-time verification, `npm run mcp:mint-token` clipboard
+       delivery via `clip.exe`) + OAuth 2.1 (Authorization Code with PKCE `S256` required,
+       RFC 9728 `/.well-known/oauth-protected-resource` + `/.well-known/oauth-protected-resource/mcp`,
+       RFC 8414 `/.well-known/oauth-authorization-server` using `APP_BASE_URL`, rate-limited/capped
+       DCR `POST /oauth/register` + optional static client fallback, CSRF-protected consent screen
+       at `/oauth/authorize` behind whole-host Access PIN, least-privilege `warranty:read` / opt-in
+       `warranty:write` scopes enforced server-side, `aud` audience binding, rotating refresh tokens
+       with reuse-detection family revocation, and 3-app Cloudflare Access layout provisioned on the
+       custom domain).
+    2. **MCP tools**: `list_items`, `get_item`, `get_claim_packet`, `get_action_queue`,
+       `list_presets` (`warranty:read`); `create_item`, `perform_item_action` (`warranty:write`).
+    3. **Private Email-Forwarding Capture Inbox**: pure-TS MIME parser (`shared/mimeParser.ts`),
+       shared Gemini purchase extractor (`shared/purchaseExtraction.ts`), standalone Cloudflare
+       Email Worker (`workers/inbox/`), D1 `inbox_drafts` table (`migrations/0002_phase4.sql`,
+       applied to remote D1), Pages Functions `/api/inbox` (list, approve, discard, attachment
+       preview), and **Inbox** Needs Review tab in the web UI.
+  - **Instant OAuth revocation** (without affecting the static bearer token): run
+    `DELETE FROM oauth_refresh_tokens; DELETE FROM oauth_codes;` against D1 `warranty-tracker-db`
+    and/or rotate `OAUTH_SIGNING_SECRET` in Cloudflare Pages secrets.
+  - Pending owner verification: deploy `warranty-tracker-inbox` Worker with `GEMINI_API_KEY` secret
+    and configure a private Email Routing address in Cloudflare Dashboard; verify live UI in Edge
+    and test MCP client connection (Gemini / Claude — untested in external LLM clients until owner
+    confirms).
+- Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
-  `tests/phase3.test.ts`: 6) — all passing.
+  `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.
 
 ## Where work picks up next
 
-- Begin **Phase 4 — Power-User Extensions** (audit/plan first and stop for owner sign-off before
-  code changes):
-  1. **Dual-auth `/mcp` endpoint**: static bearer token (hashed in secret store, constant-time
-     check) + OAuth 2.1 (Authorization Code with PKCE S256 required, RFC 9728 / RFC 8414
-     `/.well-known/oauth-*` discovery using the custom domain, DCR `POST /oauth/register` with
-     rate-limiting/cap + optional static client fallback, least-privilege scopes enforced
-     server-side, `aud` audience binding, rotating refresh tokens with reuse revocation, and 3-app
-     Cloudflare Access layout on the custom domain).
-  2. **Optional private email-forwarding capture inbox**: Cloudflare Email Routing → Worker →
-     Needs Review queue for automatic order-email ingestion (confirm scope with owner during
-     Phase 4 planning).
+- Owner sign-off on Phase 4 (verify live `Build <sha>` in Edge, test MCP client connection, deploy
+  `warranty-tracker-inbox` Worker & wire Email Routing rule if desired). All planned phases (0–4)
+  are implemented.
 
 ## Layout
 
@@ -63,28 +64,34 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - `AGENTS.md`: project state, handoff, and rules.
 - `CLAUDE.md`: single-line pointer `@AGENTS.md`.
 - `wrangler.toml`: Cloudflare Pages + D1 (`DB`) + R2 (`VAULT`) bindings.
-- `migrations/0001_initial.sql`: D1 SQLite schema for presets, items, attachments, coverage layers,
-  and alert log.
+- `migrations/0001_initial.sql`, `migrations/0002_phase4.sql`: D1 SQLite schema for presets, items,
+  attachments, coverage layers, alert log, OAuth 2.1 tables, and inbox capture drafts.
 - `shared/schemas.ts`, `shared/starterPresets.ts`, `shared/coverageEngine.ts`,
-  `shared/claimReadiness.ts`, `shared/claimPacket.ts`, `shared/alertEngine.ts`: Shared Zod schemas
-  (including Phase 2 extraction & Phase 3 alert/backup schemas), starter presets, coverage
-  calculation engine, readiness checks, Markdown LLM Claim Packet generator, and DST-safe alert
-  evaluation + email renderer.
+  `shared/claimReadiness.ts`, `shared/claimPacket.ts`, `shared/alertEngine.ts`,
+  `shared/purchaseExtraction.ts`, `shared/mimeParser.ts`: Shared Zod schemas, starter presets,
+  coverage calculation engine, readiness checks, Markdown LLM Claim Packet generator, DST-safe alert
+  evaluation + email renderer, shared Gemini extractor, and pure-TS MIME email parser.
 - `workers/alerts/`: Standalone Cloudflare Cron Worker (`wrangler.toml`, `src/index.ts`) bound to
   D1 (`DB`) and Cloudflare Email Sending (`EMAIL`), running daily at 8:00 AM `America/Chicago`.
-- `functions/_lib/`: Shared Pages Functions env types, JSON/Zod HTTP helpers, and D1 row mappers.
+- `workers/inbox/`: Standalone Cloudflare Email Routing Worker (`wrangler.toml`, `src/index.ts`)
+  bound to D1 (`DB`) and R2 (`VAULT`) for private order-email capture into `inbox_drafts`.
+- `functions/_lib/`: Shared Pages Functions env types, JSON/Zod HTTP helpers, D1 row mappers,
+  dual-auth OAuth 2.1/bearer module (`mcpAuth.ts`), and MCP JSON-RPC 2.0 server (`mcpServer.ts`).
+- `functions/.well-known/`, `functions/oauth/`, `functions/mcp.ts`: OAuth 2.1 discovery, DCR,
+  consent, token, and Streamable HTTP MCP endpoints.
 - `functions/api/`: `health.ts`, `extract.ts`, `alerts/index.ts`, `backup/export.ts`,
-  `backup/restore.ts`, `cards/`, `retailers/`, `plans/`, and `items/` (`index.ts`, `[id].ts`,
-  `[id]/actions.ts`, `[id]/bundle.ts`, `[id]/attachments/index.ts`,
-  `[id]/attachments/[attachmentId].ts`).
+  `backup/restore.ts`, `inbox/` (`index.ts`, `[id].ts`, `[id]/approve.ts`,
+  `[id]/attachments/[index].ts`), `cards/`, `retailers/`, `plans/`, and `items/`.
+- `scripts/mint-mcp-token.mjs`: Local static MCP bearer token generator (clipboard delivery via
+  `clip.exe`, PBKDF2-SHA256 hash output).
 - `src/`: React app (`App.tsx`, `api/client.ts`, `components/HomeActionQueue.tsx`,
-  `components/VaultView.tsx`, `components/AiCaptureView.tsx`, `components/ItemForm.tsx`,
-  `components/ItemDetail.tsx`, `components/EvidenceVault.tsx`, `components/CoverageTimeline.tsx`,
-  `components/ClaimPacketModal.tsx`, `components/PaymentCardsTab.tsx`,
-  `components/RetailersTab.tsx`, `components/PlansTab.tsx`, `components/AlertsAndBackupTab.tsx`,
-  `components/BuildFooter.tsx`, `styles.css`).
+  `components/VaultView.tsx`, `components/InboxReviewView.tsx`, `components/AiCaptureView.tsx`,
+  `components/ItemForm.tsx`, `components/ItemDetail.tsx`, `components/EvidenceVault.tsx`,
+  `components/CoverageTimeline.tsx`, `components/ClaimPacketModal.tsx`,
+  `components/PaymentCardsTab.tsx`, `components/RetailersTab.tsx`, `components/PlansTab.tsx`,
+  `components/AlertsAndBackupTab.tsx`, `components/BuildFooter.tsx`, `styles.css`).
 - `tests/`: Vitest unit tests (`schemas.test.ts`, `api.test.ts`, `coverageEngine.test.ts`,
-  `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`).
+  `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`, `phase4.test.ts`).
 - `public/`: `_headers`, `manifest.webmanifest`, `favicon.svg`.
 
 ## Rules (do not regress)
@@ -136,3 +143,7 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   tracking UI & deep-link confirmations, Refund Watchdog surfacing, `GET /api/alerts`, and full
   `.zip` D1+R2 Backup/Restore; 33/33 unit tests passing; owner verified live test alert email and
   `Build eeed29a` in Edge behind Cloudflare Access).
+- 2026-12-28: Completed Phase 4 implementation (dual-auth `/mcp` with static bearer token +
+  OAuth 2.1 PKCE S256/DCR/refresh rotation/reuse family revocation/least-privilege scopes, 3-app
+  Cloudflare Access layout on the custom domain, and private Email-Forwarding Capture Inbox Worker
+  + Needs Review UI; 37/37 unit tests passing).

@@ -1,0 +1,19 @@
+name = "warranty-tracker-inbox"
+main = "src/index.ts"
+compatibility_date = "2026-12-28"
+workers_dev = false
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "warranty-tracker-db"
+database_id = "1100b89c-eda1-4c5a-8240-59e9a55a8925"
+
+[[r2_buckets]]
+binding = "VAULT"
+bucket_name = "warranty-tracker-vault"

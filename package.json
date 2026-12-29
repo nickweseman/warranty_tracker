@@ -13,6 +13,9 @@
     "cf:build:functions": "wrangler pages functions build --outdir .wrangler/functions-check",
     "alerts:dry-run": "wrangler deploy --dry-run --config workers/alerts/wrangler.toml",
     "alerts:deploy": "wrangler deploy --config workers/alerts/wrangler.toml",
+    "inbox:dry-run": "wrangler deploy --dry-run --config workers/inbox/wrangler.toml",
+    "inbox:deploy": "wrangler deploy --config workers/inbox/wrangler.toml",
+    "mcp:mint-token": "node scripts/mint-mcp-token.mjs",
     "db:migrate:local": "wrangler d1 migrations apply warranty-tracker-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply warranty-tracker-db --remote"
   },

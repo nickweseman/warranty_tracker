@@ -13,5 +13,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["functions", "shared", "tests", "workers/alerts/src"]
+  "include": ["functions", "shared", "tests", "workers/alerts/src", "workers/inbox/src"]
 }

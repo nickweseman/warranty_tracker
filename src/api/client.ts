@@ -5,6 +5,8 @@ import type {
   AttachmentSummary,
   ExtractedPurchase,
   ExtractedSerial,
+  InboxApproveInput,
+  InboxDraft,
   ItemAction,
   ItemInput,
   ItemWithDetails,
@@ -260,4 +262,26 @@ export const api = {
     form.append('file', file);
     return apiFetchForm<RestoreBackupResponse>('/api/backup/restore', form);
   },
+
+  listInboxDrafts: (status: 'needs_review' | 'all' = 'needs_review') =>
+    apiFetch<{ drafts: InboxDraft[]; needsReviewCount: number }>(
+      `/api/inbox?status=${encodeURIComponent(status)}`
+    ),
+
+  approveInboxDraft: (id: string, input: InboxApproveInput) =>
+    apiFetch<{ items: ItemWithDetails[]; draftId: string }>(
+      `/api/inbox/${encodeURIComponent(id)}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  discardInboxDraft: (id: string) =>
+    apiFetch<{ discarded: boolean; id: string }>(`/api/inbox/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  inboxAttachmentUrl: (draftId: string, index: number) =>
+    `/api/inbox/${encodeURIComponent(draftId)}/attachments/${index}`,
 };

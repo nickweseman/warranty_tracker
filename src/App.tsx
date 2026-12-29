@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addDays, getTodayChicagoIso } from '../shared/coverageEngine';
 import type {
+  InboxDraft,
   ItemWithDetails,
   PaymentCard,
   PlanTemplate,
@@ -11,6 +12,7 @@ import { AiCaptureView, type AiPrefillDraft } from './components/AiCaptureView';
 import { AlertsAndBackupTab } from './components/AlertsAndBackupTab';
 import { BuildFooter } from './components/BuildFooter';
 import { HomeActionQueue } from './components/HomeActionQueue';
+import { InboxReviewView } from './components/InboxReviewView';
 import { ItemDetail } from './components/ItemDetail';
 import { ItemForm, type StagedAttachments } from './components/ItemForm';
 import { PaymentCardsTab } from './components/PaymentCardsTab';
@@ -18,7 +20,7 @@ import { PlansTab } from './components/PlansTab';
 import { RetailersTab } from './components/RetailersTab';
 import { VaultView } from './components/VaultView';
 
-type Section = 'home' | 'vault' | 'presets';
+type Section = 'home' | 'vault' | 'inbox' | 'presets';
 type PresetTab = 'cards' | 'retailers' | 'plans' | 'alerts_backup';
 type DeepLinkAction =
   | { kind: 'dismiss_return'; itemId: string }
@@ -39,6 +41,7 @@ export function App() {
   const [healthError, setHealthError] = useState<string | null>(null);
 
   const [items, setItems] = useState<ItemWithDetails[]>([]);
+  const [inboxDrafts, setInboxDrafts] = useState<InboxDraft[]>([]);
   const [cards, setCards] = useState<PaymentCard[]>([]);
   const [retailers, setRetailers] = useState<RetailerPreset[]>([]);
   const [plans, setPlans] = useState<PlanTemplate[]>([]);
@@ -54,7 +57,7 @@ export function App() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [h, it, c, r, p] = await Promise.all([
+      const [h, it, c, r, p, inboxRes] = await Promise.all([
         api.health().catch((err) => {
           setHealthError(err instanceof Error ? err.message : 'Health check unavailable');
           return null;
@@ -63,6 +66,7 @@ export function App() {
         api.listCards(),
         api.listRetailers(),
         api.listPlans(),
+        api.listInboxDrafts('needs_review').catch(() => ({ drafts: [], needsReviewCount: 0 })),
       ]);
       if (h) {
         setHealth(h);
@@ -72,6 +76,7 @@ export function App() {
       setCards(c);
       setRetailers(r);
       setPlans(p);
+      setInboxDrafts(inboxRes.drafts);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load data from API');
     } finally {
@@ -163,6 +168,13 @@ export function App() {
               onClick={() => navigateSection('vault')}
             >
               Vault ({items.length})
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${section === 'inbox' && itemMode.kind === 'none' ? 'active' : ''}`}
+              onClick={() => navigateSection('inbox')}
+            >
+              Inbox{inboxDrafts.length > 0 ? ` (${inboxDrafts.length})` : ''}
             </button>
             <button
               type="button"
@@ -389,6 +401,27 @@ export function App() {
             onAddItem={() => setItemMode({ kind: 'add' })}
             onAiCapture={() => setItemMode({ kind: 'capture' })}
             onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
+          />
+        ) : section === 'inbox' ? (
+          <InboxReviewView
+            drafts={inboxDrafts}
+            cards={cards}
+            retailers={retailers}
+            onRefresh={async () => {
+              const res = await api.listInboxDrafts('needs_review');
+              setInboxDrafts(res.drafts);
+            }}
+            onApproved={(createdList, draftId) => {
+              setItems((prev) => [...createdList, ...prev]);
+              setInboxDrafts((prev) => prev.filter((d) => d.id !== draftId));
+              if (createdList.length === 1) {
+                setItemMode({ kind: 'detail', itemId: createdList[0].id });
+              }
+            }}
+            onDiscarded={(draftId) => {
+              setInboxDrafts((prev) => prev.filter((d) => d.id !== draftId));
+            }}
+            onOpenInFullForm={(draft) => setItemMode({ kind: 'add', draft })}
           />
         ) : (
           <>

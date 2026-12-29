@@ -545,3 +545,44 @@ export type AlertTriggerType = z.infer<typeof alertTriggerTypeSchema>;
 export type AlertChannel = z.infer<typeof alertChannelSchema>;
 export type AlertLogEntry = z.infer<typeof alertLogSchema>;
 export type BackupPayload = z.infer<typeof backupPayloadSchema>;
+
+// --- Phase 4: Dual-Auth MCP & Email-Forwarding Capture Inbox ---
+
+export const MCP_SCOPES = ['warranty:read', 'warranty:write'] as const;
+export type McpScope = (typeof MCP_SCOPES)[number];
+
+export const inboxDraftStatusSchema = z.enum(['needs_review', 'approved', 'discarded']);
+
+export const inboxDraftAttachmentSchema = z.object({
+  filename: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().min(0),
+  r2Key: z.string().min(1),
+  kind: attachmentKindSchema.default('receipt'),
+});
+
+export const inboxDraftSchema = z.object({
+  id: z.string().min(1),
+  status: inboxDraftStatusSchema,
+  fromAddress: z.string(),
+  subject: z.string(),
+  receivedAt: z.string(),
+  messageId: z.string().optional(),
+  rawTextExcerpt: z.string().optional(),
+  extracted: extractedPurchaseSchema.nullable().optional(),
+  attachments: z.array(inboxDraftAttachmentSchema).default([]),
+  extractionError: z.string().optional(),
+  createdItemIds: z.array(z.string()).default([]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const inboxApproveSchema = z.object({
+  items: z.array(itemInputSchema).min(1, 'Select at least one item to approve'),
+  attachInboxFiles: z.boolean().default(true),
+});
+
+export type InboxDraftStatus = z.infer<typeof inboxDraftStatusSchema>;
+export type InboxDraftAttachment = z.infer<typeof inboxDraftAttachmentSchema>;
+export type InboxDraft = z.infer<typeof inboxDraftSchema>;
+export type InboxApproveInput = z.infer<typeof inboxApproveSchema>;
