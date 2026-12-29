@@ -14,55 +14,48 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Signed off** by owner on
   2026-12-28 (commit `408e444`).
 - **Phase 2 — AI Capture, Evidence Vault & Claim Bundles**: **Signed off** by owner on 2026-12-28
-  (implementation commits `148485b`, `af34dd0`).
-  - Shipped: R2 Evidence Vault API (`functions/api/items/[id]/attachments/` + R2 cleanup on item
-    delete), server-side Gemini extraction endpoint (`functions/api/extract.ts`, `GEMINI_API_KEY`
-    Pages secret, default `gemini-2.5-flash`, `purchase` + `serial` modes with strict Zod
-    validation & PAN stripping, `ai` status in `/api/health`), `.zip` Claim Bundle endpoint
-    (`functions/api/items/[id]/bundle.ts` via `fflate`), and frontend `EvidenceVault.tsx`,
-    `AiCaptureView.tsx` (multi-item splitting sharing one receipt + preset/card auto-matching),
-    Serial Sticker OCR in `ItemForm.tsx`/`ItemDetail.tsx`, and **Download Bundle (.zip)** buttons.
-  - Verification: `npm run typecheck`, `npm test` (27/27), `npm run build`, `npm ci`,
-    `npm run cf:build:functions` (routes inspected), and unauthenticated `302` to Cloudflare Access
-    on `/`, `/api/items`, and `/api/extract` passed. Owner verified live deployment in Edge:
-    `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind Cloudflare Access. (End-to-end live
-    AI extraction, R2 file preview/delete, `.zip` download, and iPad Safari checks were deferred by
-    owner at sign-off.)
-- **Phase 3 — Proactive Alert Worker & Claim Tracking**: **Implemented, awaiting owner live
-  verification & sign-off** (2026-12-28).
-  - Shipped: shared alert evaluation & email renderer (`shared/alertEngine.ts`, DST-safe 8:00 AM
-    `America/Chicago` hour guard, `return_7d`/`return_2d`/`return_0d`/`warranty_30d`/`warranty_7d`/
+  (implementation commits `148485b`, `af34dd0`). Shipped R2 Evidence Vault API/UI, server-side
+  Gemini extraction (`purchase` + `serial` OCR, multi-item splitting), and `.zip` Claim Bundles;
+  owner verified live `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind Cloudflare Access.
+- **Phase 3 — Proactive Alert Worker & Claim Tracking**: **Signed off** by owner on 2026-12-28
+  (implementation commit `eeed29a`).
+  - Shipped: shared DST-safe alert evaluation & email renderer (`shared/alertEngine.ts`, 8:00 AM
+    `America/Chicago` guard, `return_7d`/`return_2d`/`return_0d`/`warranty_30d`/`warranty_7d`/
     `refund_watchdog_10d`, deterministic `dedupe_key`, embedded LLM Claim Packet + deep links),
-    standalone Cloudflare Cron Worker (`workers/alerts/` bound to `warranty-tracker-db` +
-    Cloudflare Email Sending `EMAIL` binding, `workers_dev = false`, observability logs & traces
-    enabled), Pages Functions `GET /api/alerts`, `GET /api/backup/export` (`.zip` with `backup.json`
-    + R2 files), `POST /api/backup/restore` (merge/replace), `update_claim` action, and UI for
-    **Open Warranty Claim**, editable **Active Claim / Return Tracking**, Refund Watchdog (≥ 10d)
-    & Open Claims in Home Action Queue, email deep-link confirmation banner, and **Alerts & Backup**
-    tab under Presets & Settings.
+    standalone Cloudflare Cron Worker (`workers/alerts/`, deployed as `warranty-tracker-alerts`
+    with `DB` + Cloudflare Email Sending `EMAIL` binding, `workers_dev = false`, observability logs
+    & traces, crons `0 13 * * *` and `0 14 * * *`, secrets `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL`,
+    `APP_BASE_URL`), onboarded Cloudflare Email Sending subdomain (DNS `ready`: MX/SPF/DKIM/DMARC)
+    with verified owner destination address, Pages Functions `GET /api/alerts`,
+    `GET /api/backup/export` (`.zip` with `backup.json` + R2 files), `POST /api/backup/restore`
+    (merge/replace), `update_claim` action, and UI for **Open Warranty Claim**, editable
+    **Active Claim / Return Tracking**, Refund Watchdog (≥ 10d) & Open Claims in Home Action Queue,
+    email deep-link confirmation banner, and **Alerts & Backup** tab under Presets & Settings.
   - Verification: `npm run typecheck`, `npm test` (33/33), `npm run build`,
-    `npm run cf:build:functions` (routes inspected), and `npm run alerts:dry-run` (Worker dry-run
-    with `env.EMAIL` and `env.DB`) all passed. Live Cron Worker deployment, Cloudflare Email Sending
-    domain/secret setup, real email delivery, and live Edge verification pending owner steps.
+    `npm run cf:build:functions` (routes inspected), `npm run alerts:dry-run`, and unauthenticated
+    `302` to Cloudflare Access on `/`, `/api/health`, `/api/alerts`, and `/api/backup/export` all
+    passed. Live test alert email sent via Cloudflare Email Sending (received and verified by owner
+    with embedded Claim Packet), owner verified live deployment (`Build eeed29a`) in Edge, and
+    `ALERT_TO_EMAIL` updated to the verified primary owner inbox (live send queued/verified).
+    (Note: Cloudflare account Email Sending `recipient_mode` is `verified_only` on the free tier;
+    first scheduled 8:00 AM CT Cron sweep will fire once items with upcoming deadlines are added.)
 - Test count: **33** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
   `tests/phase3.test.ts`: 6) — all passing.
 
 ## Where work picks up next
 
-- Complete **Phase 3 live verification & sign-off**:
-  1. Onboard sending domain/subdomain in Cloudflare Email Sending and verify recipient address.
-  2. Deploy `workers/alerts/` (`npm run alerts:deploy`) and configure Worker secrets
-     (`ALERT_TO_EMAIL`, `ALERT_FROM_EMAIL`, `APP_BASE_URL`).
-  3. Trigger a live test alert email (verify ready-to-paste Claim Packet + deep links + zero
-     duplicate sends) and verify Pages live build footer, Active Claim tracking, and `.zip`
-     Backup/Restore behind Cloudflare Access.
-- After Phase 3 sign-off, begin **Phase 4 — Power-User Extensions** (audit/plan first):
-  - Dual-auth `/mcp` endpoint (static bearer token + OAuth 2.1 with PKCE S256, DCR + static client
-    fallback, `/.well-known/oauth-*`, audience binding, least-privilege scopes, refresh token
-    rotation, and 3-app Cloudflare Access layout on the custom domain).
-  - Optional private email-forwarding capture inbox (Cloudflare Email Routing → Worker → Needs
-    Review queue).
+- Begin **Phase 4 — Power-User Extensions** (audit/plan first and stop for owner sign-off before
+  code changes):
+  1. **Dual-auth `/mcp` endpoint**: static bearer token (hashed in secret store, constant-time
+     check) + OAuth 2.1 (Authorization Code with PKCE S256 required, RFC 9728 / RFC 8414
+     `/.well-known/oauth-*` discovery using the custom domain, DCR `POST /oauth/register` with
+     rate-limiting/cap + optional static client fallback, least-privilege scopes enforced
+     server-side, `aud` audience binding, rotating refresh tokens with reuse revocation, and 3-app
+     Cloudflare Access layout on the custom domain).
+  2. **Optional private email-forwarding capture inbox**: Cloudflare Email Routing → Worker →
+     Needs Review queue for automatic order-email ingestion (confirm scope with owner during
+     Phase 4 planning).
 
 ## Layout
 
@@ -138,6 +131,8 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   server-side Gemini AI capture & serial sticker OCR, multi-item order splitting, and `.zip` Claim
   Bundle downloads; owner verified live `D1: ok · R2: ok · Gemini AI: ok · Build af34dd0` behind
   Cloudflare Access).
-- 2026-12-28: Implemented Phase 3 (DST-safe Cron Alert Worker with Cloudflare Email Sending,
-  Active Claim / Return tracking UI & deep-link confirmations, Refund Watchdog surfacing,
-  `GET /api/alerts`, and full `.zip` D1+R2 Backup/Restore; 33/33 unit tests passing).
+- 2026-12-28: Completed and signed off Phase 3 (DST-safe Cron Alert Worker `warranty-tracker-alerts`
+  deployed with Cloudflare Email Sending subdomain & verified owner recipient, Active Claim / Return
+  tracking UI & deep-link confirmations, Refund Watchdog surfacing, `GET /api/alerts`, and full
+  `.zip` D1+R2 Backup/Restore; 33/33 unit tests passing; owner verified live test alert email and
+  `Build eeed29a` in Edge behind Cloudflare Access).
