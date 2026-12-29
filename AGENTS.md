@@ -44,10 +44,10 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   - **Instant OAuth revocation** (without affecting the static bearer token): run
     `DELETE FROM oauth_refresh_tokens; DELETE FROM oauth_codes;` against D1 `warranty-tracker-db`
     and/or rotate `OAUTH_SIGNING_SECRET` in Cloudflare Pages secrets.
-  - Pending owner verification: deploy `warranty-tracker-inbox` Worker with `GEMINI_API_KEY` secret
-    and configure a private Email Routing address in Cloudflare Dashboard; verify live UI in Edge
-    and test MCP client connection (Gemini / Claude — untested in external LLM clients until owner
-    confirms).
+  - Pending owner verification: add `GEMINI_API_KEY` secret to the deployed
+    `warranty-tracker-inbox` Worker (already deployed with D1/R2/`INBOX_ALLOWED_SENDERS` and
+    Cloudflare Email Routing rule enabled); verify live UI in Edge and test OAuth 2.1 MCP client
+    connection (static bearer token verified by owner; OAuth client flow untested until confirmed).
 - Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
   `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.

@@ -254,21 +254,40 @@ export function isValidRedirectUri(uri: string): boolean {
   }
 }
 
-export async function createCsrfToken(signingSecret: string): Promise<string> {
-  const nonce = randomToken(16);
-  const key = await importHmacKey(signingSecret);
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`csrf:${nonce}`));
-  return `${nonce}.${base64UrlEncode(new Uint8Array(sig))}`;
+export interface CsrfBinding {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
 }
 
-export async function verifyCsrfToken(token: string, signingSecret: string): Promise<boolean> {
-  const parts = token.split('.');
-  if (parts.length !== 2) return false;
-  const [nonce, sigB64] = parts;
-  const sigBytes = base64UrlDecode(sigB64);
-  if (!nonce || !sigBytes) return false;
+export async function createCsrfToken(
+  signingSecret: string,
+  binding: CsrfBinding,
+  ttlSeconds = 600
+): Promise<string> {
+  const nonce = randomToken(16);
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const key = await importHmacKey(signingSecret);
-  return crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(`csrf:${nonce}`));
+  const msg = `csrf:${nonce}:${exp}:${binding.clientId}:${binding.redirectUri}:${binding.codeChallenge}`;
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg));
+  return `${nonce}.${exp}.${base64UrlEncode(new Uint8Array(sig))}`;
+}
+
+export async function verifyCsrfToken(
+  token: string,
+  signingSecret: string,
+  binding: CsrfBinding,
+  nowSec = Math.floor(Date.now() / 1000)
+): Promise<boolean> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [nonce, expStr, sigB64] = parts;
+  const exp = Number(expStr);
+  const sigBytes = base64UrlDecode(sigB64);
+  if (!nonce || !Number.isInteger(exp) || exp <= nowSec || !sigBytes) return false;
+  const key = await importHmacKey(signingSecret);
+  const msg = `csrf:${nonce}:${exp}:${binding.clientId}:${binding.redirectUri}:${binding.codeChallenge}`;
+  return crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(msg));
 }
 
 export interface McpAuthContext {

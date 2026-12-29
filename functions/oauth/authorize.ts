@@ -6,6 +6,7 @@ import {
   AUTH_CODE_TTL_MS,
   createCsrfToken,
   getMcpResourceUrl,
+  getPublicBaseUrl,
   isValidRedirectUri,
   parseValidScopes,
   randomToken,
@@ -38,7 +39,8 @@ function htmlResponse(html: string, status = 200, extraHeaders?: Record<string, 
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'x-frame-options': 'DENY',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
+      'content-security-policy':
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https: http://localhost:* http://127.0.0.1:*",
       ...extraHeaders,
     },
   });
@@ -184,7 +186,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const requestedScopes = parseValidScopes(requestedScope);
   const writeRequested = requestedScopes.includes('warranty:write');
-  const csrfToken = await createCsrfToken(signingSecret);
+  const csrfToken = await createCsrfToken(signingSecret, {
+    clientId,
+    redirectUri,
+    codeChallenge,
+  });
 
   const html = `<!doctype html>
 <html lang="en">
@@ -257,7 +263,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const cookieAttrs = [
     `${CSRF_COOKIE_NAME}=${encodeURIComponent(csrfToken)}`,
-    'Path=/oauth/authorize',
+    'Path=/',
     'HttpOnly',
     'SameSite=Lax',
     'Max-Age=600',
@@ -288,21 +294,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return renderErrorPage('Invalid Submission', 'Could not parse form submission.', 400);
   }
 
-  const formCsrf = String(form.get('csrf_token') ?? '');
-  const cookieCsrf = readCookie(request, CSRF_COOKIE_NAME) ?? '';
-  if (
-    !formCsrf ||
-    !cookieCsrf ||
-    formCsrf !== cookieCsrf ||
-    !(await verifyCsrfToken(formCsrf, signingSecret))
-  ) {
-    return renderErrorPage(
-      'Session Expired',
-      'CSRF verification failed. Please restart the authorization flow.',
-      403
-    );
-  }
-
   const responseType = String(form.get('response_type') ?? '');
   const clientId = String(form.get('client_id') ?? '').trim();
   const redirectUri = String(form.get('redirect_uri') ?? '').trim();
@@ -311,6 +302,46 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const codeChallengeMethod = String(form.get('code_challenge_method') ?? '').trim();
   const resource = String(form.get('resource') ?? getMcpResourceUrl(env, request)).trim();
   const decision = String(form.get('decision') ?? 'deny');
+
+  // Verify same-origin browser headers when present
+  const originHeader = request.headers.get('origin')?.trim();
+  const expectedOrigins = new Set([
+    getPublicBaseUrl(env, request),
+    new URL(request.url).origin.replace(/\/+$/, ''),
+  ]);
+  if (originHeader && !expectedOrigins.has(originHeader.replace(/\/+$/, ''))) {
+    return renderErrorPage(
+      'Invalid Origin',
+      'Cross-origin form submission rejected. Please restart the authorization flow.',
+      403
+    );
+  }
+  const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return renderErrorPage(
+      'Invalid Request',
+      'Cross-site form submission rejected. Please restart the authorization flow.',
+      403
+    );
+  }
+
+  // Verify signed, expiring, parameter-bound CSRF token (and match cookie if present)
+  const formCsrf = String(form.get('csrf_token') ?? '');
+  const cookieCsrf = readCookie(request, CSRF_COOKIE_NAME);
+  const csrfValid =
+    Boolean(formCsrf) &&
+    (await verifyCsrfToken(formCsrf, signingSecret, {
+      clientId,
+      redirectUri,
+      codeChallenge,
+    }));
+  if (!csrfValid || (cookieCsrf !== null && cookieCsrf !== formCsrf)) {
+    return renderErrorPage(
+      'Session Expired',
+      'CSRF verification failed. Please restart the authorization flow.',
+      403
+    );
+  }
 
   const paramErr = validateAuthorizeParams({
     responseType,
@@ -375,7 +406,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     headers: {
       location: target.toString(),
       'cache-control': 'no-store',
-      'set-cookie': `${CSRF_COOKIE_NAME}=; Path=/oauth/authorize; HttpOnly; SameSite=Lax; Max-Age=0`,
+      'set-cookie': `${CSRF_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
     },
   });
 };
