@@ -1,4 +1,8 @@
 import type {
+  AttachmentKind,
+  AttachmentSummary,
+  ExtractedPurchase,
+  ExtractedSerial,
   ItemAction,
   ItemInput,
   ItemWithDetails,
@@ -15,6 +19,7 @@ export interface HealthResponse {
   db: 'ok' | 'error';
   dbError?: string;
   r2: 'ok' | 'missing';
+  ai?: 'ok' | 'unconfigured';
   buildSha: string;
   timestamp: string;
 }
@@ -37,6 +42,25 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
       'content-type': 'application/json',
       ...(init?.headers ?? {}),
     },
+  });
+
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new ApiError(`Unexpected response (${res.status})`, res.status);
+  }
+
+  const body = (await res.json()) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg = typeof body.error === 'string' ? body.error : `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status, body.details);
+  }
+  return body as T;
+}
+
+async function apiFetchForm<T>(url: string, formData: FormData): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    body: formData,
   });
 
   const contentType = res.headers.get('content-type') ?? '';
@@ -147,4 +171,51 @@ export const api = {
         }
       )
     ).item,
+
+  uploadAttachment: async (itemId: string, file: File, kind: AttachmentKind) => {
+    const form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file);
+    return (
+      await apiFetchForm<{ attachment: AttachmentSummary }>(
+        `/api/items/${encodeURIComponent(itemId)}/attachments`,
+        form
+      )
+    ).attachment;
+  },
+
+  deleteAttachment: async (itemId: string, attachmentId: string) =>
+    apiFetch<{ deleted: boolean; id: string }>(
+      `/api/items/${encodeURIComponent(itemId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { method: 'DELETE' }
+    ),
+
+  attachmentUrl: (itemId: string, attachmentId: string, download = false) =>
+    `/api/items/${encodeURIComponent(itemId)}/attachments/${encodeURIComponent(attachmentId)}${
+      download ? '?download=1' : ''
+    }`,
+
+  bundleUrl: (itemId: string, layerId: string) =>
+    `/api/items/${encodeURIComponent(itemId)}/bundle?layerId=${encodeURIComponent(layerId)}`,
+
+  extractPurchase: async (input: { text?: string; file?: File | null }) => {
+    const form = new FormData();
+    form.append('mode', 'purchase');
+    if (input.text?.trim()) form.append('text', input.text.trim());
+    if (input.file) form.append('file', input.file);
+    return apiFetchForm<{ mode: 'purchase'; purchase: ExtractedPurchase; model: string }>(
+      '/api/extract',
+      form
+    );
+  },
+
+  extractSerial: async (file: File) => {
+    const form = new FormData();
+    form.append('mode', 'serial');
+    form.append('file', file);
+    return apiFetchForm<{ mode: 'serial'; serial: ExtractedSerial; model: string }>(
+      '/api/extract',
+      form
+    );
+  },
 };

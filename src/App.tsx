@@ -7,10 +7,11 @@ import type {
   RetailerPreset,
 } from '../shared/schemas';
 import { api, type HealthResponse } from './api/client';
+import { AiCaptureView, type AiPrefillDraft } from './components/AiCaptureView';
 import { BuildFooter } from './components/BuildFooter';
 import { HomeActionQueue } from './components/HomeActionQueue';
 import { ItemDetail } from './components/ItemDetail';
-import { ItemForm } from './components/ItemForm';
+import { ItemForm, type StagedAttachments } from './components/ItemForm';
 import { PaymentCardsTab } from './components/PaymentCardsTab';
 import { PlansTab } from './components/PlansTab';
 import { RetailersTab } from './components/RetailersTab';
@@ -20,7 +21,8 @@ type Section = 'home' | 'vault' | 'presets';
 type PresetTab = 'cards' | 'retailers' | 'plans';
 type ItemViewMode =
   | { kind: 'none' }
-  | { kind: 'add' }
+  | { kind: 'add'; draft?: AiPrefillDraft | null }
+  | { kind: 'capture' }
   | { kind: 'detail'; itemId: string }
   | { kind: 'edit'; itemId: string };
 
@@ -137,13 +139,47 @@ export function App() {
           <div className="panel">
             <p className="muted">Loading vault from D1...</p>
           </div>
+        ) : itemMode.kind === 'capture' ? (
+          <AiCaptureView
+            cards={cards}
+            retailers={retailers}
+            onItemsCreated={(createdList) => {
+              setItems((prev) => [...createdList, ...prev]);
+              if (createdList.length === 1) {
+                setItemMode({ kind: 'detail', itemId: createdList[0].id });
+              } else {
+                setSection('vault');
+                setItemMode({ kind: 'none' });
+              }
+            }}
+            onOpenInFullForm={(draft) => setItemMode({ kind: 'add', draft })}
+            onCancel={() => setItemMode({ kind: 'none' })}
+          />
         ) : itemMode.kind === 'add' ? (
           <ItemForm
+            prefillDraft={itemMode.draft}
             cards={cards}
             retailers={retailers}
             plans={plans}
-            onSave={async (input) => {
-              const created = await api.createItem(input);
+            onSave={async (input, staged?: StagedAttachments) => {
+              let created = await api.createItem(input);
+              const addedAttachments = [];
+              if (staged?.receipt) {
+                addedAttachments.push(
+                  await api.uploadAttachment(created.id, staged.receipt, 'receipt')
+                );
+              }
+              if (staged?.serialPhoto) {
+                addedAttachments.push(
+                  await api.uploadAttachment(created.id, staged.serialPhoto, 'serial_photo')
+                );
+              }
+              if (addedAttachments.length > 0) {
+                created = {
+                  ...created,
+                  attachments: [...addedAttachments, ...created.attachments],
+                };
+              }
               setItems((prev) => [created, ...prev]);
               setItemMode({ kind: 'detail', itemId: created.id });
             }}
@@ -155,8 +191,16 @@ export function App() {
             cards={cards}
             retailers={retailers}
             plans={plans}
-            onSave={async (input) => {
-              const updated = await api.updateItem(activeItem.id, input);
+            onSave={async (input, staged?: StagedAttachments) => {
+              let updated = await api.updateItem(activeItem.id, input);
+              if (staged?.serialPhoto) {
+                const att = await api.uploadAttachment(
+                  activeItem.id,
+                  staged.serialPhoto,
+                  'serial_photo'
+                );
+                updated = { ...updated, attachments: [att, ...updated.attachments] };
+              }
               setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
               setItemMode({ kind: 'detail', itemId: updated.id });
             }}
@@ -179,6 +223,69 @@ export function App() {
               const updated = await api.runItemAction(activeItem.id, action);
               setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
             }}
+            onAttachmentAdded={(attachment) => {
+              setItems((prev) =>
+                prev.map((i) =>
+                  i.id === activeItem.id
+                    ? { ...i, attachments: [attachment, ...i.attachments] }
+                    : i
+                )
+              );
+            }}
+            onAttachmentDeleted={(attachmentId) => {
+              setItems((prev) =>
+                prev.map((i) =>
+                  i.id === activeItem.id
+                    ? { ...i, attachments: i.attachments.filter((a) => a.id !== attachmentId) }
+                    : i
+                )
+              );
+            }}
+            onSerialExtracted={async (serial) => {
+              if (!serial.serialNumber && !serial.model && !serial.brand) return;
+              const updated = await api.updateItem(activeItem.id, {
+                name: activeItem.name,
+                brand: activeItem.brand ?? serial.brand,
+                model: activeItem.model ?? serial.model,
+                serialNumber: serial.serialNumber ?? activeItem.serialNumber,
+                category: activeItem.category,
+                notes: activeItem.notes,
+                channel: activeItem.channel,
+                merchantName: activeItem.merchantName,
+                retailerPresetId: activeItem.retailerPresetId,
+                orderNumber: activeItem.orderNumber,
+                purchaseDate: activeItem.purchaseDate,
+                deliveryDate: activeItem.deliveryDate,
+                subtotalUsd: activeItem.subtotalUsd,
+                taxUsd: activeItem.taxUsd,
+                totalUsd: activeItem.totalUsd,
+                currency: activeItem.currency,
+                paymentCardId: activeItem.paymentCardId,
+                orderUrl: activeItem.orderUrl,
+                status: activeItem.status,
+                refundExpectedUsd: activeItem.refundExpectedUsd,
+                refundConfirmedDate: activeItem.refundConfirmedDate,
+                activeClaim: activeItem.activeClaim ?? null,
+                coverageLayers: activeItem.coverageLayers.map((l) => ({
+                  id: l.id,
+                  kind: l.kind,
+                  providerName: l.providerName,
+                  policyNumber: l.policyNumber,
+                  startDate: l.startDate,
+                  endDate: l.endDate,
+                  freeReturn: l.freeReturn,
+                  deductibleUsd: l.deductibleUsd,
+                  coverageCapUsd: l.coverageCapUsd,
+                  portalUrl: l.portalUrl,
+                  phone: l.phone,
+                  termsSummary: l.termsSummary,
+                  requiredDocs: l.requiredDocs,
+                  alertsMuted: l.alertsMuted,
+                  snoozedUntil: l.snoozedUntil,
+                })),
+              });
+              setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+            }}
           />
         ) : section === 'home' ? (
           <HomeActionQueue
@@ -187,6 +294,7 @@ export function App() {
             retailers={retailers}
             todayIso={todayIso}
             onAddItem={() => setItemMode({ kind: 'add' })}
+            onAiCapture={() => setItemMode({ kind: 'capture' })}
             onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
             onItemAction={async (itemId, action) => {
               const updated = await api.runItemAction(itemId, action);
@@ -200,6 +308,7 @@ export function App() {
             retailers={retailers}
             todayIso={todayIso}
             onAddItem={() => setItemMode({ kind: 'add' })}
+            onAiCapture={() => setItemMode({ kind: 'capture' })}
             onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
           />
         ) : (
@@ -207,10 +316,12 @@ export function App() {
             <div className="panel" style={{ marginBottom: '1rem' }}>
               <div className="preset-card-head">
                 <div>
-                  <strong>Cloud Storage Status</strong>
+                  <strong>Cloud Storage &amp; AI Status</strong>
                   <p className="muted small">
                     {health
-                      ? `D1: ${health.db} · R2: ${health.r2} · Build ${health.buildSha}`
+                      ? `D1: ${health.db} · R2: ${health.r2} · Gemini AI: ${
+                          health.ai ?? 'unknown'
+                        } · Build ${health.buildSha}`
                       : healthError ?? 'Checking bindings...'}
                   </p>
                 </div>

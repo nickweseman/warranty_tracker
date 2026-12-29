@@ -85,7 +85,7 @@ export function evaluateLayerReadiness(
       key,
       label,
       satisfied: false,
-      detail: 'Missing file in vault (uploads arrive in Phase 2)',
+      detail: 'Missing file in vault — upload in Evidence Vault',
     };
   });
 

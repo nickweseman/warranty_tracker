@@ -390,3 +390,108 @@ export type ItemInput = z.infer<typeof itemInputSchema>;
 export type Item = z.infer<typeof itemSchema>;
 export type ItemWithDetails = z.infer<typeof itemWithDetailsSchema>;
 export type ItemAction = z.infer<typeof itemActionSchema>;
+
+// --- Phase 2: Attachments & AI Extraction ---
+
+export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB
+
+export const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+  'text/plain',
+  'text/html',
+] as const;
+
+export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
+  receipt: 'Receipt / Invoice',
+  serial_photo: 'Serial Sticker Photo',
+  item_photo: 'Item Photo',
+  warranty_terms: 'Warranty Terms PDF',
+  card_statement: 'Card Statement',
+  claim_doc: 'Claim Document',
+};
+
+const optionalLast4Schema = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : undefined))
+  .refine((v) => v === undefined || /^\d{4}$/.test(v), {
+    message: 'cardLast4 must be exactly 4 digits (never a full card number)',
+  });
+
+const optionalTrimmedNullable = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : undefined));
+
+const optionalHttpUrlNullable = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : undefined))
+  .refine(
+    (v) => {
+      if (!v) return true;
+      try {
+        const parsed = new URL(v);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Must be a valid http:// or https:// URL' }
+  );
+
+export const extractModeSchema = z.enum(['purchase', 'serial']);
+
+export const extractedLineItemSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  brand: optionalTrimmedNullable,
+  model: optionalTrimmedNullable,
+  serialNumber: optionalTrimmedNullable,
+  category: optionalTrimmedNullable,
+  quantity: z.number().int().min(1).max(100).default(1),
+  unitPriceUsd: optionalNonNegMoney,
+  notes: optionalTrimmedNullable,
+});
+
+export const extractedPurchaseSchema = z.object({
+  channel: itemChannelSchema.default('online'),
+  merchantName: optionalTrimmedNullable,
+  orderNumber: optionalTrimmedNullable,
+  orderUrl: optionalHttpUrlNullable,
+  purchaseDate: optionalIsoDateSchema,
+  deliveryDate: optionalIsoDateSchema,
+  currency: z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((v) => (v && v.length === 3 ? v.toUpperCase() : 'USD')),
+  cardLast4: optionalLast4Schema,
+  subtotalUsd: optionalNonNegMoney,
+  taxUsd: optionalNonNegMoney,
+  totalUsd: optionalNonNegMoney,
+  lineItems: z.array(extractedLineItemSchema).default([]),
+});
+
+export const extractedSerialSchema = z.object({
+  brand: optionalTrimmedNullable,
+  model: optionalTrimmedNullable,
+  serialNumber: optionalTrimmedNullable,
+  notes: optionalTrimmedNullable,
+});
+
+export type ExtractMode = z.infer<typeof extractModeSchema>;
+export type ExtractedLineItem = z.infer<typeof extractedLineItemSchema>;
+export type ExtractedPurchase = z.infer<typeof extractedPurchaseSchema>;
+export type ExtractedSerial = z.infer<typeof extractedSerialSchema>;

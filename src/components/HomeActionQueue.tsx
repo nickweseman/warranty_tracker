@@ -20,6 +20,7 @@ interface HomeActionQueueProps {
   retailers: RetailerPreset[];
   todayIso: string;
   onAddItem: () => void;
+  onAiCapture: () => void;
   onOpenItem: (itemId: string) => void;
   onItemAction: (itemId: string, action: ItemAction) => Promise<void>;
 }
@@ -30,6 +31,7 @@ export function HomeActionQueue({
   retailers,
   todayIso,
   onAddItem,
+  onAiCapture,
   onOpenItem,
   onItemAction,
 }: HomeActionQueueProps) {
@@ -148,9 +150,14 @@ export function HomeActionQueue({
               evidence ({todayIso}).
             </p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={onAddItem}>
-            + Add Item
-          </button>
+          <div className="row-actions">
+            <button type="button" className="btn btn-primary" onClick={onAiCapture}>
+              AI Capture (Email / Receipt)
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={onAddItem}>
+              + Manual Add
+            </button>
+          </div>
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}

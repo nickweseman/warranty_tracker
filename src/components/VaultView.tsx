@@ -16,6 +16,7 @@ interface VaultViewProps {
   retailers: RetailerPreset[];
   todayIso: string;
   onAddItem: () => void;
+  onAiCapture: () => void;
   onOpenItem: (itemId: string) => void;
 }
 
@@ -25,6 +26,7 @@ export function VaultView({
   retailers,
   todayIso,
   onAddItem,
+  onAiCapture,
   onOpenItem,
 }: VaultViewProps) {
   const [query, setQuery] = useState('');
@@ -84,9 +86,14 @@ export function VaultView({
             Search and filter all tracked purchases across online and in-person orders.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={onAddItem}>
-          + Add Item
-        </button>
+        <div className="row-actions">
+          <button type="button" className="btn btn-primary" onClick={onAiCapture}>
+            AI Capture
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onAddItem}>
+            + Manual Add
+          </button>
+        </div>
       </div>
 
       <div className="filter-bar">

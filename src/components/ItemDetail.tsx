@@ -7,15 +7,20 @@ import {
   diffDays,
 } from '../../shared/coverageEngine';
 import type {
+  AttachmentKind,
+  AttachmentSummary,
   CoverageLayer,
+  ExtractedSerial,
   ItemAction,
   ItemStatus,
   ItemWithDetails,
   PaymentCard,
   RetailerPreset,
 } from '../../shared/schemas';
+import { api } from '../api/client';
 import { ClaimPacketModal, copyTextToClipboard } from './ClaimPacketModal';
 import { CoverageTimeline } from './CoverageTimeline';
+import { EvidenceVault } from './EvidenceVault';
 
 interface ItemDetailProps {
   item: ItemWithDetails;
@@ -26,6 +31,9 @@ interface ItemDetailProps {
   onEdit: () => void;
   onDelete: () => Promise<void>;
   onAction: (action: ItemAction) => Promise<void>;
+  onAttachmentAdded: (attachment: AttachmentSummary) => void;
+  onAttachmentDeleted: (attachmentId: string) => void;
+  onSerialExtracted: (serial: ExtractedSerial) => Promise<void>;
 }
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -56,10 +64,14 @@ export function ItemDetail({
   onEdit,
   onDelete,
   onAction,
+  onAttachmentAdded,
+  onAttachmentDeleted,
+  onSerialExtracted,
 }: ItemDetailProps) {
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(
     item.coverageLayers[0]?.id ?? null
   );
+  const [preferredUploadKind, setPreferredUploadKind] = useState<AttachmentKind | null>(null);
   const [copiedLayerId, setCopiedLayerId] = useState<string | null>(null);
   const [modalPacket, setModalPacket] = useState<{ title: string; markdown: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -404,6 +416,13 @@ export function ItemDetail({
                       >
                         {copiedLayerId === layer.id ? '✓ Copied Packet' : 'Copy LLM Claim Packet'}
                       </button>
+                      <a
+                        className="btn btn-secondary btn-small"
+                        href={api.bundleUrl(item.id, layer.id)}
+                        download
+                      >
+                        Download Bundle (.zip)
+                      </a>
                       <button
                         type="button"
                         className="btn btn-small"
@@ -426,15 +445,50 @@ export function ItemDetail({
                   )}
 
                   <div className="readiness-list">
-                    {readiness.checks.map((check) => (
-                      <span
-                        key={check.key}
-                        className={`pill ${check.satisfied ? 'pill-ready' : 'pill-missing'}`}
-                        title={check.detail}
-                      >
-                        {check.satisfied ? '✓' : '!'} {check.label}
-                      </span>
-                    ))}
+                    {readiness.checks.map((check) => {
+                      const uploadableKinds: AttachmentKind[] = [
+                        'receipt',
+                        'serial_photo',
+                        'item_photo',
+                        'warranty_terms',
+                        'card_statement',
+                        'claim_doc',
+                      ];
+                      const targetKind = uploadableKinds.includes(check.key as AttachmentKind)
+                        ? (check.key as AttachmentKind)
+                        : check.key === 'serial_number'
+                          ? 'serial_photo'
+                          : null;
+
+                      if (!check.satisfied && targetKind) {
+                        return (
+                          <button
+                            key={check.key}
+                            type="button"
+                            className="pill pill-missing pill-clickable"
+                            title={`${check.detail} — click to upload`}
+                            onClick={() => {
+                              setPreferredUploadKind(targetKind);
+                              document
+                                .getElementById('evidence-vault')
+                                ?.scrollIntoView({ behavior: 'smooth' });
+                            }}
+                          >
+                            ! {check.label} (Upload)
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <span
+                          key={check.key}
+                          className={`pill ${check.satisfied ? 'pill-ready' : 'pill-missing'}`}
+                          title={check.detail}
+                        >
+                          {check.satisfied ? '✓' : '!'} {check.label}
+                        </span>
+                      );
+                    })}
                   </div>
 
                   <div className="badge-row">
@@ -501,6 +555,15 @@ export function ItemDetail({
           </div>
         )}
       </section>
+
+      <EvidenceVault
+        itemId={item.id}
+        attachments={item.attachments}
+        preferredKind={preferredUploadKind}
+        onAttachmentAdded={onAttachmentAdded}
+        onAttachmentDeleted={onAttachmentDeleted}
+        onSerialExtracted={onSerialExtracted}
+      />
 
       {modalPacket && (
         <ClaimPacketModal

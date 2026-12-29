@@ -12,37 +12,43 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 
 - **Phase 0 — Foundation & Hosting**: **Signed off** by owner on 2026-12-28 (commit `608bbbf`).
 - **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Signed off** by owner on
-  2026-12-28 (implementation commit `408e444`). Live Edge browser verification behind Cloudflare
-  Access was deferred by owner (unverified in browser; unauthenticated `302` to Access on `/` and
-  `/api/items` verified via `curl`, compiled Pages Functions routes verified via
-  `cf:build:functions`).
-  - Shipped: shared Zod item/layer/action schemas (`shared/schemas.ts`), `America/Chicago`
-    stacked coverage engine (`shared/coverageEngine.ts` — merchant return + holiday rollover,
-    card return/purchase protection, manufacturer warranty, concurrent/stacked 3rd-party plans,
-    auto-stacked card extended warranty capped at `min(mfgMonths, extraYears * 12)`),
-    Claim-Readiness evaluator (`shared/claimReadiness.ts`), tailored Markdown LLM Claim Packet
-    generator (`shared/claimPacket.ts`), `/api/items` + `/api/items/:id` +
-    `/api/items/:id/actions` Pages Functions, and Home Action Queue, searchable/filterable Vault,
-    Add/Edit Item form, and Item Detail with visual Coverage Timeline & 1-click Copy Claim Packet.
-- Test count: **21** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
-  `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3) — all passing.
+  2026-12-28 (commit `408e444`).
+- **Phase 2 — AI Capture, Evidence Vault & Claim Bundles**: **Implemented, awaiting owner
+  live verification & sign-off**.
+  - Shipped:
+    - R2 Evidence Vault API (`functions/api/items/[id]/attachments/index.ts`,
+      `functions/api/items/[id]/attachments/[attachmentId].ts`) with MIME allowlist, 15 MB cap,
+      inline preview + download, delete, and automatic R2 cleanup on `DELETE /api/items/:id`.
+    - Server-side Gemini AI extraction endpoint (`functions/api/extract.ts`) using `GEMINI_API_KEY`
+      Cloudflare Pages secret (default model `gemini-2.5-flash`, overridable via `GEMINI_MODEL`),
+      supporting `purchase` (email text, PDF invoice, screenshot, paper receipt photo; multi-item
+      splitting; strict Zod validation + PAN stripping) and `serial` (box/device sticker OCR).
+      `GET /api/health` now also reports `ai: 'ok' | 'unconfigured'`.
+    - Claim Bundle `.zip` endpoint (`functions/api/items/[id]/bundle.ts`) using `fflate` to
+      package `claim-packet.md` + all attached R2 files for the item.
+    - Frontend: `EvidenceVault.tsx` (upload, inline image/PDF preview, download, delete, Snap
+      Serial Sticker OCR, clickable missing-doc pills in Claim-Readiness), `AiCaptureView.tsx`
+      (email/PDF/photo capture + multi-item order splitter sharing one receipt + preset/card
+      auto-matching), Serial Sticker OCR in `ItemForm.tsx`, and **Download Bundle (.zip)** on
+      every coverage layer in `ItemDetail.tsx`.
+  - Verification so far: `npm run typecheck`, `npm test`, `npm run build`, and
+    `npm run cf:build:functions` all passed locally; live Edge + iPad Safari verification and
+    `GEMINI_API_KEY` Cloudflare Pages secret setup remain for owner sign-off.
+- Test count: **27** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
+  `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6) —
+  all passing.
 
 ## Where work picks up next
 
-- Begin **Phase 2 — AI Capture, Evidence Vault & Claim Bundles** (audit/plan first for owner
-  sign-off per `AGENTS-global.md`):
-  - R2 attachment upload/preview/delete (`/api/items/:id/attachments` and
-    `/api/items/:id/attachments/:attachmentId`) wired to the `VAULT` R2 bucket and `attachments` D1
-    table (already provisioned in `0001_initial.sql`).
-  - Server-side Gemini extraction endpoint (API key stored as Cloudflare Pages secret; strict Zod
-    validation; user-triggered only) for pasted order confirmation emails, PDF invoices, receipt
-    photos, and serial number sticker photos; multi-item order splitting sharing one receipt/order.
-  - **Download Claim Bundle (.zip)** packaging `claim-packet.md` + attached R2 vault files.
-  - Update Claim-Readiness UI to show real R2 attachment status and allow uploading missing docs
-    directly from Item Detail.
-- Note for next session: Owner deferred live Edge verification for Phases 0 and 1, so include
-  confirming Cloudflare Access sign-in, D1/R2 health (`Presets & Settings`), and core item/vault
-  flows alongside Phase 2 Edge + iPad/mobile Safari verification.
+- Owner sets `GEMINI_API_KEY` secret on the `warranty-tracker` Cloudflare Pages project and
+  completes live **Edge** + **iPad Safari** verification for Phase 2 (plus deferred Phase 0/1
+  live checks: Cloudflare Access sign-in, D1/R2/AI health in `Presets & Settings`, core item &
+  vault flow, online email/PDF AI capture + multi-item split, in-person receipt + serial photo
+  capture, R2 preview/delete, and `.zip` Claim Bundle download).
+- Once Phase 2 is signed off, begin **Phase 3 — Proactive Alert Worker & Claim Tracking**
+  (audit/plan first): Cloudflare Cron Worker evaluating deadlines in `America/Chicago` with
+  `alert_log` deduplication and **Email** delivery containing embedded LLM Claim Packets, plus
+  active claim/return tracking fields and full JSON + attachments backup/restore.
 
 ## Layout
 
@@ -53,18 +59,21 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - `migrations/0001_initial.sql`: D1 SQLite schema for presets, items, attachments, coverage layers,
   and alert log.
 - `shared/schemas.ts`, `shared/starterPresets.ts`, `shared/coverageEngine.ts`,
-  `shared/claimReadiness.ts`, `shared/claimPacket.ts`: Shared Zod schemas, starter presets,
-  coverage calculation engine, readiness checks, and Markdown LLM Claim Packet generator.
+  `shared/claimReadiness.ts`, `shared/claimPacket.ts`: Shared Zod schemas (including Phase 2
+  extraction schemas), starter presets, coverage calculation engine, readiness checks, and
+  Markdown LLM Claim Packet generator.
 - `functions/_lib/`: Shared Pages Functions env types, JSON/Zod HTTP helpers, and D1 row mappers.
-- `functions/api/`: `health.ts`, `cards/`, `retailers/`, `plans/`, and `items/` (`index.ts`,
-  `[id].ts`, `[id]/actions.ts`) CRUD endpoints.
+- `functions/api/`: `health.ts`, `extract.ts`, `cards/`, `retailers/`, `plans/`, and `items/`
+  (`index.ts`, `[id].ts`, `[id]/actions.ts`, `[id]/bundle.ts`, `[id]/attachments/index.ts`,
+  `[id]/attachments/[attachmentId].ts`).
 - `src/`: React app (`App.tsx`, `api/client.ts`, `components/HomeActionQueue.tsx`,
-  `components/VaultView.tsx`, `components/ItemForm.tsx`, `components/ItemDetail.tsx`,
-  `components/CoverageTimeline.tsx`, `components/ClaimPacketModal.tsx`,
-  `components/PaymentCardsTab.tsx`, `components/RetailersTab.tsx`, `components/PlansTab.tsx`,
-  `components/BuildFooter.tsx`, `styles.css`).
+  `components/VaultView.tsx`, `components/AiCaptureView.tsx`, `components/ItemForm.tsx`,
+  `components/ItemDetail.tsx`, `components/EvidenceVault.tsx`, `components/CoverageTimeline.tsx`,
+  `components/ClaimPacketModal.tsx`, `components/PaymentCardsTab.tsx`,
+  `components/RetailersTab.tsx`, `components/PlansTab.tsx`, `components/BuildFooter.tsx`,
+  `styles.css`).
 - `tests/`: Vitest unit tests (`schemas.test.ts`, `api.test.ts`, `coverageEngine.test.ts`,
-  `claimPacket.test.ts`).
+  `claimPacket.test.ts`, `phase2.test.ts`).
 - `public/`: `_headers`, `manifest.webmanifest`, `favicon.svg`.
 
 ## Rules (do not regress)
@@ -104,3 +113,6 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - 2026-12-28: Completed and signed off Phase 1 (Items & Actions API, stacked coverage engine,
   Claim-Readiness, LLM Claim Packet generator, Home Action Queue, Vault, and Coverage Timeline UI;
   live Edge verification deferred by owner).
+- 2026-12-28: Implemented Phase 2 (R2 Evidence Vault upload/preview/delete, server-side Gemini AI
+  capture & serial sticker OCR, multi-item order splitting, and `.zip` Claim Bundle downloads;
+  awaiting owner `GEMINI_API_KEY` setup and live Edge + iPad Safari verification).

@@ -17,6 +17,8 @@ export const onRequestGet: AppPagesFunction = async ({ env }) => {
   }
 
   const r2Status: 'ok' | 'missing' = env.VAULT ? 'ok' : 'missing';
+  const aiStatus: 'ok' | 'unconfigured' =
+    env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0 ? 'ok' : 'unconfigured';
   const ok = dbStatus === 'ok' && r2Status === 'ok';
 
   return json(
@@ -25,6 +27,7 @@ export const onRequestGet: AppPagesFunction = async ({ env }) => {
       db: dbStatus,
       ...(dbError ? { dbError } : {}),
       r2: r2Status,
+      ai: aiStatus,
       buildSha: env.CF_PAGES_COMMIT_SHA?.slice(0, 7) ?? 'local',
       timestamp: new Date().toISOString(),
     },

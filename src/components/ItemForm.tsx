@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   COVERAGE_KIND_LABELS,
   computeCoverageLayers,
@@ -15,13 +15,21 @@ import type {
   PlanTemplate,
   RetailerPreset,
 } from '../../shared/schemas';
+import { api } from '../api/client';
+import type { AiPrefillDraft } from './AiCaptureView';
+
+export interface StagedAttachments {
+  receipt?: File | null;
+  serialPhoto?: File | null;
+}
 
 interface ItemFormProps {
   initialItem?: ItemWithDetails | null;
+  prefillDraft?: AiPrefillDraft | null;
   cards: PaymentCard[];
   retailers: RetailerPreset[];
   plans: PlanTemplate[];
-  onSave: (input: ItemInput) => Promise<void>;
+  onSave: (input: ItemInput, stagedFiles?: StagedAttachments) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -43,6 +51,7 @@ function parseOptionalNumber(raw: string): number | undefined {
 
 export function ItemForm({
   initialItem,
+  prefillDraft,
   cards,
   retailers,
   plans,
@@ -51,33 +60,40 @@ export function ItemForm({
 }: ItemFormProps) {
   const today = getTodayChicagoIso();
   const isEditing = Boolean(initialItem);
+  const seed = initialItem ?? prefillDraft?.input;
 
-  const [name, setName] = useState(initialItem?.name ?? '');
-  const [brand, setBrand] = useState(initialItem?.brand ?? '');
-  const [model, setModel] = useState(initialItem?.model ?? '');
-  const [serialNumber, setSerialNumber] = useState(initialItem?.serialNumber ?? '');
-  const [category, setCategory] = useState(initialItem?.category ?? '');
-  const [notes, setNotes] = useState(initialItem?.notes ?? '');
+  const [name, setName] = useState(seed?.name ?? '');
+  const [brand, setBrand] = useState(seed?.brand ?? '');
+  const [model, setModel] = useState(seed?.model ?? '');
+  const [serialNumber, setSerialNumber] = useState(seed?.serialNumber ?? '');
+  const [category, setCategory] = useState(seed?.category ?? '');
+  const [notes, setNotes] = useState(seed?.notes ?? '');
 
-  const [channel, setChannel] = useState<ItemChannel>(initialItem?.channel ?? 'online');
-  const [retailerPresetId, setRetailerPresetId] = useState(initialItem?.retailerPresetId ?? '');
-  const [merchantName, setMerchantName] = useState(initialItem?.merchantName ?? '');
-  const [orderNumber, setOrderNumber] = useState(initialItem?.orderNumber ?? '');
-  const [orderUrl, setOrderUrl] = useState(initialItem?.orderUrl ?? '');
-  const [purchaseDate, setPurchaseDate] = useState(initialItem?.purchaseDate ?? today);
-  const [deliveryDate, setDeliveryDate] = useState(initialItem?.deliveryDate ?? '');
+  const [channel, setChannel] = useState<ItemChannel>(seed?.channel ?? 'online');
+  const [retailerPresetId, setRetailerPresetId] = useState(seed?.retailerPresetId ?? '');
+  const [merchantName, setMerchantName] = useState(seed?.merchantName ?? '');
+  const [orderNumber, setOrderNumber] = useState(seed?.orderNumber ?? '');
+  const [orderUrl, setOrderUrl] = useState(seed?.orderUrl ?? '');
+  const [purchaseDate, setPurchaseDate] = useState(seed?.purchaseDate ?? today);
+  const [deliveryDate, setDeliveryDate] = useState(seed?.deliveryDate ?? '');
 
   const [subtotalStr, setSubtotalStr] = useState(
-    initialItem?.subtotalUsd !== undefined ? String(initialItem.subtotalUsd) : ''
+    seed?.subtotalUsd !== undefined ? String(seed.subtotalUsd) : ''
   );
   const [taxStr, setTaxStr] = useState(
-    initialItem?.taxUsd !== undefined ? String(initialItem.taxUsd) : ''
+    seed?.taxUsd !== undefined ? String(seed.taxUsd) : ''
   );
   const [totalStr, setTotalStr] = useState(
-    initialItem?.totalUsd !== undefined ? String(initialItem.totalUsd) : ''
+    seed?.totalUsd !== undefined ? String(seed.totalUsd) : ''
   );
-  const [paymentCardId, setPaymentCardId] = useState(initialItem?.paymentCardId ?? '');
+  const [paymentCardId, setPaymentCardId] = useState(seed?.paymentCardId ?? '');
   const [status, setStatus] = useState<ItemStatus>(initialItem?.status ?? 'active');
+
+  const [stagedReceipt] = useState<File | null>(prefillDraft?.receiptFile ?? null);
+  const [stagedSerialPhoto, setStagedSerialPhoto] = useState<File | null>(null);
+  const [serialOcrBusy, setSerialOcrBusy] = useState(false);
+  const [serialNotice, setSerialNotice] = useState<string | null>(null);
+  const serialInputRef = useRef<HTMLInputElement | null>(null);
 
   // Auto-coverage builder controls (used for new items or when user clicks Recalculate)
   const [enableReturn, setEnableReturn] = useState(!isEditing);
@@ -225,6 +241,34 @@ export function ItemForm({
     setLayers(buildAutoLayers());
   }
 
+  async function handleSerialStickerUpload(file: File | undefined) {
+    if (!file) return;
+    setStagedSerialPhoto(file);
+    setSerialOcrBusy(true);
+    setSerialNotice(null);
+    setError(null);
+    try {
+      const res = await api.extractSerial(file);
+      if (res.serial.serialNumber) setSerialNumber(res.serial.serialNumber);
+      if (res.serial.model && !model.trim()) setModel(res.serial.model);
+      if (res.serial.brand && !brand.trim()) setBrand(res.serial.brand);
+      setSerialNotice(
+        res.serial.serialNumber
+          ? `Detected serial ${res.serial.serialNumber} (photo will be saved to R2 on save).`
+          : 'Serial photo staged for R2 upload (no serial text detected).'
+      );
+    } catch (err) {
+      setSerialNotice(
+        `Serial photo staged for R2 upload (OCR skipped: ${
+          err instanceof Error ? err.message : 'unavailable'
+        }).`
+      );
+    } finally {
+      setSerialOcrBusy(false);
+      if (serialInputRef.current) serialInputRef.current.value = '';
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -239,31 +283,36 @@ export function ItemForm({
           ? Number((subtotal + tax).toFixed(2))
           : subtotal);
 
-      await onSave({
-        name: name.trim(),
-        brand: brand.trim() || undefined,
-        model: model.trim() || undefined,
-        serialNumber: serialNumber.trim() || undefined,
-        category: category.trim() || undefined,
-        notes: notes.trim() || undefined,
-        channel,
-        merchantName: merchantName.trim(),
-        retailerPresetId: retailerPresetId || undefined,
-        orderNumber: orderNumber.trim() || undefined,
-        purchaseDate,
-        deliveryDate: deliveryDate || undefined,
-        subtotalUsd: subtotal,
-        taxUsd: tax,
-        totalUsd: total,
-        currency: 'USD',
-        paymentCardId: paymentCardId || undefined,
-        orderUrl: orderUrl.trim() || undefined,
-        status,
-        refundExpectedUsd: initialItem?.refundExpectedUsd,
-        refundConfirmedDate: initialItem?.refundConfirmedDate,
-        activeClaim: initialItem?.activeClaim ?? null,
-        coverageLayers: layers,
-      });
+      await onSave(
+        {
+          name: name.trim(),
+          brand: brand.trim() || undefined,
+          model: model.trim() || undefined,
+          serialNumber: serialNumber.trim() || undefined,
+          category: category.trim() || undefined,
+          notes: notes.trim() || undefined,
+          channel,
+          merchantName: merchantName.trim(),
+          retailerPresetId: retailerPresetId || undefined,
+          orderNumber: orderNumber.trim() || undefined,
+          purchaseDate,
+          deliveryDate: deliveryDate || undefined,
+          subtotalUsd: subtotal,
+          taxUsd: tax,
+          totalUsd: total,
+          currency: 'USD',
+          paymentCardId: paymentCardId || undefined,
+          orderUrl: orderUrl.trim() || undefined,
+          status,
+          refundExpectedUsd: initialItem?.refundExpectedUsd,
+          refundConfirmedDate: initialItem?.refundConfirmedDate,
+          activeClaim: initialItem?.activeClaim ?? null,
+          coverageLayers: layers,
+        },
+        stagedReceipt || stagedSerialPhoto
+          ? { receipt: stagedReceipt, serialPhoto: stagedSerialPhoto }
+          : undefined
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save item');
     } finally {
@@ -287,6 +336,13 @@ export function ItemForm({
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
+      {stagedReceipt && (
+        <div className="alert alert-success">
+          Receipt file <strong>{stagedReceipt.name}</strong> will be attached to R2 Evidence Vault
+          when you save.
+        </div>
+      )}
+      {serialNotice && <div className="alert alert-success">{serialNotice}</div>}
 
       <fieldset className="benefit-box">
         <legend>
@@ -323,12 +379,30 @@ export function ItemForm({
           </label>
           <label>
             Serial Number
-            <input
-              type="text"
-              placeholder="From box or device sticker"
-              value={serialNumber}
-              onChange={(e) => setSerialNumber(e.target.value)}
-            />
+            <div className="inline-input-action">
+              <input
+                type="text"
+                placeholder="From box or device sticker"
+                value={serialNumber}
+                onChange={(e) => setSerialNumber(e.target.value)}
+              />
+              <input
+                ref={serialInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleSerialStickerUpload(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                className="btn btn-small btn-secondary"
+                disabled={serialOcrBusy}
+                onClick={() => serialInputRef.current?.click()}
+              >
+                {serialOcrBusy ? 'OCR...' : 'Snap Sticker'}
+              </button>
+            </div>
           </label>
           <label>
             Category

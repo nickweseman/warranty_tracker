@@ -449,6 +449,14 @@ function createMockD1(): D1Database {
           tables.coverage_layers.set(String(id), { ...prev, alerts_muted, updated_at });
           return { success: true };
         }
+        if (normalized === 'DELETE FROM attachments WHERE item_id = ?') {
+          for (const [key, row] of tables.attachments.entries()) {
+            if (row.item_id === String(bindings[0])) {
+              tables.attachments.delete(key);
+            }
+          }
+          return { success: true };
+        }
         if (normalized === 'DELETE FROM coverage_layers WHERE item_id = ?') {
           for (const [key, row] of tables.coverage_layers.entries()) {
             if (row.item_id === String(bindings[0])) {

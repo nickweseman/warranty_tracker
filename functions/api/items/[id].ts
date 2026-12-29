@@ -146,6 +146,19 @@ export const onRequestDelete: PagesFunction<Env> = async ({ env, params }) => {
       .first<{ id: string }>();
     if (!existing) return errorJson('Item not found', 404);
 
+    const attachmentsRes = await env.DB.prepare(
+      'SELECT * FROM attachments WHERE item_id = ? ORDER BY uploaded_at DESC'
+    )
+      .bind(id)
+      .all<AttachmentRow>();
+
+    if (env.VAULT && typeof env.VAULT.delete === 'function') {
+      for (const att of attachmentsRes.results ?? []) {
+        await env.VAULT.delete(att.r2_key);
+      }
+    }
+
+    await env.DB.prepare('DELETE FROM attachments WHERE item_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM coverage_layers WHERE item_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
     return json({ deleted: true, id });
