@@ -144,6 +144,29 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
         break;
       }
 
+      case 'update_claim': {
+        const activeClaim = {
+          layerId: payload.layerId,
+          claimNumber: payload.claimNumber,
+          rmaNumber: payload.rmaNumber,
+          carrierTracking: payload.carrierTracking,
+          openedDate: payload.openedDate ?? existingItem.activeClaim?.openedDate ?? now.slice(0, 10),
+          notes: payload.notes,
+        };
+        const expected =
+          payload.refundExpectedUsd !== undefined
+            ? payload.refundExpectedUsd
+            : existingItem.refundExpectedUsd ?? null;
+        await env.DB.prepare(
+          `UPDATE items
+           SET refund_expected_usd = ?, active_claim_json = ?, updated_at = ?
+           WHERE id = ?`
+        )
+          .bind(expected, JSON.stringify(activeClaim), now, id)
+          .run();
+        break;
+      }
+
       case 'set_status': {
         await env.DB.prepare('UPDATE items SET status = ?, updated_at = ? WHERE id = ?')
           .bind(payload.status, now, id)

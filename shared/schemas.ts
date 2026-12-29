@@ -373,6 +373,16 @@ export const itemActionSchema = z.discriminatedUnion('action', [
     notes: optionalTrimmedString,
   }),
   z.object({
+    action: z.literal('update_claim'),
+    layerId: optionalTrimmedString,
+    claimNumber: optionalTrimmedString,
+    rmaNumber: optionalTrimmedString,
+    carrierTracking: optionalTrimmedString,
+    openedDate: optionalIsoDateSchema,
+    notes: optionalTrimmedString,
+    refundExpectedUsd: optionalNonNegMoney,
+  }),
+  z.object({
     action: z.literal('set_status'),
     status: itemStatusSchema,
   }),
@@ -495,3 +505,43 @@ export type ExtractMode = z.infer<typeof extractModeSchema>;
 export type ExtractedLineItem = z.infer<typeof extractedLineItemSchema>;
 export type ExtractedPurchase = z.infer<typeof extractedPurchaseSchema>;
 export type ExtractedSerial = z.infer<typeof extractedSerialSchema>;
+
+// --- Phase 3: Alerts & Full Backup/Restore ---
+
+export const alertTriggerTypeSchema = z.enum([
+  'return_7d',
+  'return_2d',
+  'return_0d',
+  'warranty_30d',
+  'warranty_7d',
+  'refund_watchdog_10d',
+]);
+
+export const alertChannelSchema = z.enum(['email', 'push']);
+
+export const alertLogSchema = z.object({
+  id: z.string().min(1),
+  itemId: z.string().min(1),
+  layerId: z.string().nullable().optional(),
+  triggerType: alertTriggerTypeSchema,
+  channel: alertChannelSchema,
+  sentAt: z.string(),
+  dedupeKey: z.string().min(1),
+});
+
+export const backupPayloadSchema = z.object({
+  schemaVersion: z.literal(1),
+  exportedAt: z.string(),
+  paymentCards: z.array(paymentCardSchema),
+  retailerPresets: z.array(retailerPresetSchema),
+  planTemplates: z.array(planTemplateSchema),
+  items: z.array(itemSchema),
+  coverageLayers: z.array(coverageLayerSchema),
+  attachments: z.array(attachmentSummarySchema),
+  alertLog: z.array(alertLogSchema).default([]),
+});
+
+export type AlertTriggerType = z.infer<typeof alertTriggerTypeSchema>;
+export type AlertChannel = z.infer<typeof alertChannelSchema>;
+export type AlertLogEntry = z.infer<typeof alertLogSchema>;
+export type BackupPayload = z.infer<typeof backupPayloadSchema>;

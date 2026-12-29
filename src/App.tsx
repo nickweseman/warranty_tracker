@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getTodayChicagoIso } from '../shared/coverageEngine';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { addDays, getTodayChicagoIso } from '../shared/coverageEngine';
 import type {
   ItemWithDetails,
   PaymentCard,
@@ -8,6 +8,7 @@ import type {
 } from '../shared/schemas';
 import { api, type HealthResponse } from './api/client';
 import { AiCaptureView, type AiPrefillDraft } from './components/AiCaptureView';
+import { AlertsAndBackupTab } from './components/AlertsAndBackupTab';
 import { BuildFooter } from './components/BuildFooter';
 import { HomeActionQueue } from './components/HomeActionQueue';
 import { ItemDetail } from './components/ItemDetail';
@@ -18,7 +19,10 @@ import { RetailersTab } from './components/RetailersTab';
 import { VaultView } from './components/VaultView';
 
 type Section = 'home' | 'vault' | 'presets';
-type PresetTab = 'cards' | 'retailers' | 'plans';
+type PresetTab = 'cards' | 'retailers' | 'plans' | 'alerts_backup';
+type DeepLinkAction =
+  | { kind: 'dismiss_return'; itemId: string }
+  | { kind: 'snooze_layer'; itemId: string; layerId: string };
 type ItemViewMode =
   | { kind: 'none' }
   | { kind: 'add'; draft?: AiPrefillDraft | null }
@@ -40,6 +44,9 @@ export function App() {
   const [plans, setPlans] = useState<PlanTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkAction | null>(null);
+  const [deepLinkBusy, setDeepLinkBusy] = useState(false);
+  const deepLinkHandledRef = useRef(false);
 
   const todayIso = getTodayChicagoIso();
 
@@ -75,6 +82,49 @@ export function App() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (loading || deepLinkHandledRef.current) return;
+    deepLinkHandledRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const itemId = params.get('item');
+    if (!itemId) return;
+
+    const exists = items.some((i) => i.id === itemId);
+    if (exists) {
+      setItemMode({ kind: 'detail', itemId });
+      const action = params.get('action');
+      const layerId = params.get('layer');
+      if (action === 'dismiss_return') {
+        setPendingDeepLink({ kind: 'dismiss_return', itemId });
+      } else if (action === 'snooze_layer' && layerId) {
+        setPendingDeepLink({ kind: 'snooze_layer', itemId, layerId });
+      }
+    }
+
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [loading, items]);
+
+  async function confirmDeepLinkAction() {
+    if (!pendingDeepLink) return;
+    setDeepLinkBusy(true);
+    try {
+      const updated =
+        pendingDeepLink.kind === 'dismiss_return'
+          ? await api.runItemAction(pendingDeepLink.itemId, { action: 'dismiss_return' })
+          : await api.runItemAction(pendingDeepLink.itemId, {
+              action: 'snooze_layer',
+              layerId: pendingDeepLink.layerId,
+              snoozedUntil: addDays(todayIso, 7),
+            });
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      setPendingDeepLink(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to apply email action');
+    } finally {
+      setDeepLinkBusy(false);
+    }
+  }
 
   function navigateSection(next: Section) {
     setSection(next);
@@ -132,6 +182,35 @@ export function App() {
             <button type="button" className="btn btn-small" onClick={() => void loadAll()}>
               Retry
             </button>
+          </div>
+        )}
+
+        {pendingDeepLink && (
+          <div className="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span>
+              <strong>Alert email action:</strong>{' '}
+              {pendingDeepLink.kind === 'dismiss_return'
+                ? 'Mark this item as Kept (Dismiss Return Window)?'
+                : 'Snooze alerts on this coverage layer for 7 days?'}
+            </span>
+            <span className="row-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-small"
+                disabled={deepLinkBusy}
+                onClick={() => void confirmDeepLinkAction()}
+              >
+                {deepLinkBusy ? 'Applying...' : 'Confirm'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={deepLinkBusy}
+                onClick={() => setPendingDeepLink(null)}
+              >
+                Cancel
+              </button>
+            </span>
           </div>
         )}
 
@@ -359,6 +438,15 @@ export function App() {
               >
                 3rd-Party Plans ({plans.length})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={presetTab === 'alerts_backup'}
+                className={`subtab ${presetTab === 'alerts_backup' ? 'active' : ''}`}
+                onClick={() => setPresetTab('alerts_backup')}
+              >
+                Alerts &amp; Backup
+              </button>
             </div>
 
             {presetTab === 'cards' && (
@@ -430,6 +518,13 @@ export function App() {
                   await api.deletePlan(id);
                   setPlans((prev) => prev.filter((p) => p.id !== id));
                 }}
+              />
+            )}
+
+            {presetTab === 'alerts_backup' && (
+              <AlertsAndBackupTab
+                onOpenItem={(itemId) => setItemMode({ kind: 'detail', itemId })}
+                onRestored={loadAll}
               />
             )}
           </>

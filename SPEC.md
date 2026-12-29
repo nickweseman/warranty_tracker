@@ -183,3 +183,4 @@ Each item has 1..N coverage layers, either auto-computed from presets or manuall
 
 - **2026-12-28**: Initial specification and phased roadmap (Phases 0–4) approved by owner.
 - **2026-12-28**: Phase 3 alert delivery channel is **Email** (no push channel required for initial build).
+- **2026-12-28**: Phase 3 alert email provider is **Cloudflare Email Sending** (`send_email` Worker binding); dual-auth `/mcp` (OAuth 2.1 + static bearer token) remains in **Phase 4**.

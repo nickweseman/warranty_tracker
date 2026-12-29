@@ -78,8 +78,20 @@ export function ItemDetail({
   const [error, setError] = useState<string | null>(null);
 
   const [showReturnForm, setShowReturnForm] = useState(false);
+  const [showClaimForm, setShowClaimForm] = useState(false);
+  const [editingClaim, setEditingClaim] = useState(false);
+
+  const [claimLayerId, setClaimLayerId] = useState(
+    item.activeClaim?.layerId ??
+      item.coverageLayers.find((l) => l.kind !== 'merchant_return')?.id ??
+      item.coverageLayers[0]?.id ??
+      ''
+  );
+  const [claimNumber, setClaimNumber] = useState(item.activeClaim?.claimNumber ?? '');
   const [rmaNumber, setRmaNumber] = useState(item.activeClaim?.rmaNumber ?? '');
   const [carrierTracking, setCarrierTracking] = useState(item.activeClaim?.carrierTracking ?? '');
+  const [claimOpenedDate, setClaimOpenedDate] = useState(item.activeClaim?.openedDate ?? todayIso);
+  const [claimNotes, setClaimNotes] = useState(item.activeClaim?.notes ?? '');
   const [refundExpected, setRefundExpected] = useState(
     item.refundExpectedUsd !== undefined
       ? String(item.refundExpectedUsd)
@@ -91,12 +103,18 @@ export function ItemDetail({
   const paymentCard = cards.find((c) => c.id === item.paymentCardId) ?? null;
   const retailer = retailers.find((r) => r.id === item.retailerPresetId) ?? null;
 
+  const refundOpenedDate = item.activeClaim?.openedDate ?? item.updatedAt.slice(0, 10);
+  const refundDaysWaiting =
+    item.status === 'return_pending_refund' ? Math.max(0, diffDays(refundOpenedDate, todayIso)) : 0;
+
   async function runAction(action: ItemAction) {
     setBusy(true);
     setError(null);
     try {
       await onAction(action);
       setShowReturnForm(false);
+      setShowClaimForm(false);
+      setEditingClaim(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed');
     } finally {
@@ -195,14 +213,30 @@ export function ItemDetail({
             </button>
           )}
           {(item.status === 'active' || item.status === 'return_dismissed') && (
-            <button
-              type="button"
-              className="btn btn-small"
-              disabled={busy}
-              onClick={() => setShowReturnForm((v) => !v)}
-            >
-              {showReturnForm ? 'Hide Return Form' : 'Start Return'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => {
+                  setShowClaimForm(false);
+                  setShowReturnForm((v) => !v);
+                }}
+              >
+                {showReturnForm ? 'Hide Return Form' : 'Start Return'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => {
+                  setShowReturnForm(false);
+                  setShowClaimForm((v) => !v);
+                }}
+              >
+                {showClaimForm ? 'Hide Claim Form' : 'Open Warranty Claim'}
+              </button>
+            </>
           )}
           {item.status === 'return_pending_refund' && (
             <button
@@ -215,6 +249,26 @@ export function ItemDetail({
             >
               Confirm Refund Received
             </button>
+          )}
+          {item.status === 'claim_open' && (
+            <>
+              <button
+                type="button"
+                className="btn btn-small btn-primary"
+                disabled={busy}
+                onClick={() => void runAction({ action: 'set_status', status: 'replaced' })}
+              >
+                Mark Replaced
+              </button>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => void runAction({ action: 'set_status', status: 'active' })}
+              >
+                Close Claim (Keep Active)
+              </button>
+            </>
           )}
           {item.status !== 'archived' ? (
             <button
@@ -267,6 +321,15 @@ export function ItemDetail({
                   onChange={(e) => setCarrierTracking(e.target.value)}
                 />
               </label>
+              <label>
+                Return Notes (optional)
+                <input
+                  type="text"
+                  value={claimNotes}
+                  onChange={(e) => setClaimNotes(e.target.value)}
+                  placeholder="Drop-off receipt #, refund method..."
+                />
+              </label>
             </div>
             <div className="form-actions">
               <button
@@ -279,12 +342,220 @@ export function ItemDetail({
                     refundExpectedUsd: refundExpected ? Number(refundExpected) : undefined,
                     rmaNumber: rmaNumber.trim() || undefined,
                     carrierTracking: carrierTracking.trim() || undefined,
+                    notes: claimNotes.trim() || undefined,
                   })
                 }
               >
                 Save Return Status
               </button>
             </div>
+          </div>
+        )}
+
+        {showClaimForm && (
+          <div className="form-card" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+            <h3>Open Warranty / Protection Claim</h3>
+            <div className="form-grid">
+              <label>
+                Coverage Layer
+                <select value={claimLayerId} onChange={(e) => setClaimLayerId(e.target.value)}>
+                  <option value="">— Select layer —</option>
+                  {item.coverageLayers.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {COVERAGE_KIND_LABELS[l.kind]} ({l.providerName})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Claim # (optional)
+                <input
+                  type="text"
+                  value={claimNumber}
+                  onChange={(e) => setClaimNumber(e.target.value)}
+                />
+              </label>
+              <label>
+                RMA # (optional)
+                <input
+                  type="text"
+                  value={rmaNumber}
+                  onChange={(e) => setRmaNumber(e.target.value)}
+                />
+              </label>
+              <label>
+                Carrier Tracking (optional)
+                <input
+                  type="text"
+                  value={carrierTracking}
+                  onChange={(e) => setCarrierTracking(e.target.value)}
+                />
+              </label>
+              <label>
+                Opened Date
+                <input
+                  type="date"
+                  value={claimOpenedDate}
+                  onChange={(e) => setClaimOpenedDate(e.target.value)}
+                />
+              </label>
+              <label>
+                Claim Notes (optional)
+                <input
+                  type="text"
+                  value={claimNotes}
+                  onChange={(e) => setClaimNotes(e.target.value)}
+                  placeholder="Case rep, symptoms, next step..."
+                />
+              </label>
+            </div>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-small"
+                disabled={busy}
+                onClick={() =>
+                  void runAction({
+                    action: 'open_claim',
+                    layerId: claimLayerId || undefined,
+                    claimNumber: claimNumber.trim() || undefined,
+                    rmaNumber: rmaNumber.trim() || undefined,
+                    carrierTracking: carrierTracking.trim() || undefined,
+                    openedDate: claimOpenedDate || todayIso,
+                    notes: claimNotes.trim() || undefined,
+                  })
+                }
+              >
+                Save Open Claim
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(item.status === 'return_pending_refund' ||
+          item.status === 'claim_open' ||
+          item.activeClaim) && (
+          <div className="form-card" style={{ marginTop: '0.9rem', marginBottom: 0 }}>
+            <div className="preset-card-head">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Active Claim / Return Tracking{' '}
+                  {item.status === 'return_pending_refund' && refundDaysWaiting >= 10 && (
+                    <span className="pill pill-urgent">
+                      Refund Watchdog: {refundDaysWaiting}d waiting
+                    </span>
+                  )}
+                  {item.status === 'return_pending_refund' && refundDaysWaiting < 10 && (
+                    <span className="pill pill-warn">{refundDaysWaiting}d waiting</span>
+                  )}
+                </h3>
+                <p className="muted small" style={{ marginTop: '0.35rem' }}>
+                  {item.activeClaim?.claimNumber ? `Claim #${item.activeClaim.claimNumber} · ` : ''}
+                  {item.activeClaim?.rmaNumber ? `RMA #${item.activeClaim.rmaNumber} · ` : ''}
+                  {item.activeClaim?.carrierTracking
+                    ? `Tracking: ${item.activeClaim.carrierTracking} · `
+                    : ''}
+                  Opened {item.activeClaim?.openedDate ?? refundOpenedDate}
+                  {item.refundExpectedUsd !== undefined
+                    ? ` · Expected refund ${formatCurrency(item.refundExpectedUsd, item.currency)}`
+                    : ''}
+                  {item.refundConfirmedDate
+                    ? ` · Refund confirmed ${item.refundConfirmedDate}`
+                    : ''}
+                </p>
+                {item.activeClaim?.notes && (
+                  <p className="muted small" style={{ marginTop: '0.25rem' }}>
+                    {item.activeClaim.notes}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => setEditingClaim((v) => !v)}
+              >
+                {editingClaim ? 'Cancel' : 'Edit Tracking'}
+              </button>
+            </div>
+
+            {editingClaim && (
+              <div style={{ marginTop: '0.75rem' }}>
+                <div className="form-grid">
+                  <label>
+                    Claim #
+                    <input
+                      type="text"
+                      value={claimNumber}
+                      onChange={(e) => setClaimNumber(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    RMA #
+                    <input
+                      type="text"
+                      value={rmaNumber}
+                      onChange={(e) => setRmaNumber(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Carrier Tracking
+                    <input
+                      type="text"
+                      value={carrierTracking}
+                      onChange={(e) => setCarrierTracking(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Opened Date
+                    <input
+                      type="date"
+                      value={claimOpenedDate}
+                      onChange={(e) => setClaimOpenedDate(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Expected Refund (USD)
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={refundExpected}
+                      onChange={(e) => setRefundExpected(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Notes
+                    <input
+                      type="text"
+                      value={claimNotes}
+                      onChange={(e) => setClaimNotes(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-small"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction({
+                        action: 'update_claim',
+                        layerId: claimLayerId || undefined,
+                        claimNumber: claimNumber.trim() || undefined,
+                        rmaNumber: rmaNumber.trim() || undefined,
+                        carrierTracking: carrierTracking.trim() || undefined,
+                        openedDate: claimOpenedDate || undefined,
+                        notes: claimNotes.trim() || undefined,
+                        refundExpectedUsd: refundExpected ? Number(refundExpected) : undefined,
+                      })
+                    }
+                  >
+                    Update Claim / Return Details
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -1,4 +1,6 @@
 import type {
+  AlertLogEntry,
+  AlertTriggerType,
   AttachmentKind,
   AttachmentSummary,
   ExtractedPurchase,
@@ -13,6 +15,35 @@ import type {
   RetailerPreset,
   RetailerPresetInput,
 } from '../../shared/schemas';
+
+export interface AlertsStatusResponse {
+  todayIso: string;
+  dueNow: Array<{
+    itemId: string;
+    itemName: string;
+    layerId: string | null;
+    triggerType: AlertTriggerType;
+    dedupeKey: string;
+    subject: string;
+    headline: string;
+  }>;
+  recentLogs: Array<AlertLogEntry & { itemName: string }>;
+}
+
+export interface RestoreBackupResponse {
+  restored: boolean;
+  mode: 'merge' | 'replace';
+  counts: {
+    paymentCards: number;
+    retailerPresets: number;
+    planTemplates: number;
+    items: number;
+    coverageLayers: number;
+    attachments: number;
+    alertLog: number;
+    r2FilesRestored: number;
+  };
+}
 
 export interface HealthResponse {
   ok: boolean;
@@ -217,5 +248,16 @@ export const api = {
       '/api/extract',
       form
     );
+  },
+
+  getAlertsStatus: () => apiFetch<AlertsStatusResponse>('/api/alerts'),
+
+  backupExportUrl: () => '/api/backup/export',
+
+  restoreBackup: async (file: File, mode: 'merge' | 'replace') => {
+    const form = new FormData();
+    form.append('mode', mode);
+    form.append('file', file);
+    return apiFetchForm<RestoreBackupResponse>('/api/backup/restore', form);
   },
 };

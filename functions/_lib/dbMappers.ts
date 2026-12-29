@@ -5,6 +5,9 @@ import {
   purchaseProtectionBenefitSchema,
   requiredDocsSchema,
   returnProtectionBenefitSchema,
+  type AlertChannel,
+  type AlertLogEntry,
+  type AlertTriggerType,
   type AttachmentKind,
   type AttachmentSummary,
   type CoverageLayer,
@@ -247,5 +250,27 @@ export function mapAttachmentRow(row: AttachmentRow): AttachmentSummary {
     sizeBytes: Number(row.size_bytes),
     r2Key: row.r2_key,
     uploadedAt: row.uploaded_at,
+  };
+}
+
+export interface AlertLogRow {
+  id: string;
+  item_id: string;
+  layer_id: string | null;
+  trigger_type: AlertTriggerType;
+  channel: AlertChannel;
+  sent_at: string;
+  dedupe_key: string;
+}
+
+export function mapAlertLogRow(row: AlertLogRow): AlertLogEntry {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    layerId: row.layer_id ?? null,
+    triggerType: row.trigger_type,
+    channel: row.channel,
+    sentAt: row.sent_at,
+    dedupeKey: row.dedupe_key,
   };
 }

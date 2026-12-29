@@ -1,0 +1,23 @@
+name = "warranty-tracker-alerts"
+main = "src/index.ts"
+compatibility_date = "2026-12-28"
+workers_dev = false
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+# Fire at 13:00 UTC (8:00 AM CDT) and 14:00 UTC (8:00 AM CST);
+# Worker checks America/Chicago hour === 8 so alerts run once daily at 8:00 AM CT year-round.
+[triggers]
+crons = ["0 13 * * *", "0 14 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "warranty-tracker-db"
+database_id = "1100b89c-eda1-4c5a-8240-59e9a55a8925"
+
+[[send_email]]
+name = "EMAIL"

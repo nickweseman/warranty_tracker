@@ -4,6 +4,7 @@ import {
   COVERAGE_KIND_LABELS,
   addDays,
   buildActionQueue,
+  diffDays,
   type ActionQueueEntry,
 } from '../../shared/coverageEngine';
 import type {
@@ -36,6 +37,7 @@ export function HomeActionQueue({
   onItemAction,
 }: HomeActionQueueProps) {
   const queue = buildActionQueue(items, todayIso);
+  const openClaims = items.filter((i) => i.status === 'claim_open');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -237,7 +239,76 @@ export function HomeActionQueue({
               <p className="muted small">No returns currently awaiting refund.</p>
             ) : (
               <div className="card-list">
-                {queue.awaitingRefund.map((item) => (
+                {queue.awaitingRefund.map((item) => {
+                  const opened = item.activeClaim?.openedDate ?? item.updatedAt.slice(0, 10);
+                  const daysWaiting = Math.max(0, diffDays(opened, todayIso));
+                  const overdue = daysWaiting >= 10;
+                  return (
+                    <article key={item.id} className={`preset-card ${overdue ? 'card-urgent' : ''}`}>
+                      <div className="preset-card-head">
+                        <div>
+                          <h3>
+                            <button
+                              type="button"
+                              className="link-heading"
+                              onClick={() => onOpenItem(item.id)}
+                            >
+                              {item.name}
+                            </button>
+                            {item.refundExpectedUsd !== undefined && (
+                              <span className="pill pill-accent">
+                                Expected ${item.refundExpectedUsd.toFixed(2)}
+                              </span>
+                            )}
+                            <span className={`pill ${overdue ? 'pill-urgent' : 'pill-warn'}`}>
+                              {overdue ? `Watchdog: ${daysWaiting}d pending` : `${daysWaiting}d pending`}
+                            </span>
+                          </h3>
+                          <p className="muted small">
+                            {item.merchantName}
+                            {item.activeClaim?.rmaNumber ? ` · RMA ${item.activeClaim.rmaNumber}` : ''}
+                            {item.activeClaim?.carrierTracking
+                              ? ` · Tracking ${item.activeClaim.carrierTracking}`
+                              : ''}
+                          </p>
+                        </div>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-small"
+                            disabled={busyId === item.id}
+                            onClick={() =>
+                              void handleAction(item.id, {
+                                action: 'confirm_refund',
+                                refundConfirmedDate: todayIso,
+                              })
+                            }
+                          >
+                            Confirm Refund
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            onClick={() => onOpenItem(item.id)}
+                          >
+                            Open
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {openClaims.length > 0 && (
+            <section className="panel">
+              <div className="panel-header">
+                <h2>Open Claims ({openClaims.length})</h2>
+              </div>
+              <div className="card-list">
+                {openClaims.map((item) => (
                   <article key={item.id} className="preset-card">
                     <div className="preset-card-head">
                       <div>
@@ -249,9 +320,9 @@ export function HomeActionQueue({
                           >
                             {item.name}
                           </button>
-                          {item.refundExpectedUsd !== undefined && (
+                          {item.activeClaim?.claimNumber && (
                             <span className="pill pill-accent">
-                              Expected ${item.refundExpectedUsd.toFixed(2)}
+                              Claim #{item.activeClaim.claimNumber}
                             </span>
                           )}
                         </h3>
@@ -261,36 +332,24 @@ export function HomeActionQueue({
                           {item.activeClaim?.carrierTracking
                             ? ` · Tracking ${item.activeClaim.carrierTracking}`
                             : ''}
+                          {item.activeClaim?.openedDate
+                            ? ` · Opened ${item.activeClaim.openedDate}`
+                            : ''}
                         </p>
                       </div>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-small"
-                          disabled={busyId === item.id}
-                          onClick={() =>
-                            void handleAction(item.id, {
-                              action: 'confirm_refund',
-                              refundConfirmedDate: todayIso,
-                            })
-                          }
-                        >
-                          Confirm Refund
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          onClick={() => onOpenItem(item.id)}
-                        >
-                          Open
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => onOpenItem(item.id)}
+                      >
+                        Manage Claim
+                      </button>
                     </div>
                   </article>
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
           <section className="panel">
             <div className="panel-header">
