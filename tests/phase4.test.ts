@@ -128,6 +128,26 @@ function createPhase4MockD1() {
           }
           return { total } as T;
         }
+        if (
+          normalized.startsWith(
+            'SELECT id, status, subject, extracted_json, attachments_json, extraction_error, reply_sent_at FROM inbox_drafts WHERE message_dedupe_key = ?'
+          )
+        ) {
+          const dedupeKey = String(bindings[0]);
+          const messageId = bindings[1] === null ? null : String(bindings[1]);
+          const matches = Array.from(tables.inbox_drafts.values()).filter(
+            (row) =>
+              row.message_dedupe_key === dedupeKey ||
+              (messageId !== null && row.message_id === messageId)
+          );
+          matches.sort((a, b) => {
+            const aSent = a.reply_sent_at ? 1 : 0;
+            const bSent = b.reply_sent_at ? 1 : 0;
+            if (bSent !== aSent) return bSent - aSent;
+            return String(b.created_at).localeCompare(String(a.created_at));
+          });
+          return (matches[0] as T) ?? null;
+        }
         const selectById = normalized.match(/^SELECT \* FROM (\w+) WHERE id = \?$/);
         if (selectById) {
           return (tables[selectById[1]].get(String(bindings[0])) as T) ?? null;
@@ -363,6 +383,10 @@ function createPhase4MockD1() {
             created_item_ids_json: '[]',
             created_at: bindings[9],
             updated_at: bindings[10],
+            message_dedupe_key: bindings[11] ?? null,
+            reply_sent_at: null,
+            reply_message_id: null,
+            reply_error: null,
           });
           return { success: true };
         }
