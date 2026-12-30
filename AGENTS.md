@@ -40,25 +40,51 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
     Evidence Vault, and responsive mobile/iPad header layout.
   - Verified with `npm run typecheck`, `npm test`, `npm run build`, built-in headless
     Chromium preview check, and owner sign-off.
-- **Capture Inbox Confirmation Replies (Issue #1, 2026-12-30)**: Implemented on branch
-  `mc/issue-1` (pending PR review, remote D1 migration `0003_inbox_reply_tracking.sql`, Worker
-  secret configuration, and live `npm run inbox:deploy` verification by owner).
+- **Automatic Worker deploys (2026-12-30)**: pushes to `master` now deploy both standalone Workers,
+  migrations first. See "Deploying".
+- **Capture Inbox Confirmation Replies (Issue #1, 2026-12-30)**: Merged as `8b019e0`. The
+  confirmation email is **not verified** until the owner forwards a real order email.
   - Added `[[send_email]]` binding `EMAIL` to `workers/inbox/wrangler.toml`, reply email rendering
     (`workers/inbox/src/replyEmail.ts`), D1 reply-sent and dedupe tracking
     (`migrations/0003_inbox_reply_tracking.sql`), allowlist-gated confirmation replies (success
     summary with item name, estimated coverage/warranty end date when extracted, and `/#inbox`
     link; or Needs Review notice on extraction/parse failure), non-fatal error handling including
     `E_RECIPIENT_PLAN_RESTRICTED` logging, and redelivery duplicate-reply prevention.
-- Test count: **43** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
+- Test count: **48** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
-  `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4, `tests/inboxReply.test.ts`: 6) — all passing.
+  `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4, `tests/inboxReply.test.ts`: 6,
+  `tests/deployWorker.test.ts`: 5) — all passing.
 
 ## Where work picks up next
 
-- After PR #1 is merged: apply remote D1 migration (`npm run db:migrate:remote`), set
-  `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL`, and `APP_BASE_URL` secrets on `warranty-tracker-inbox`
-  (matching `warranty-tracker-alerts`), deploy with `npm run inbox:deploy`, and forward a real
-  order confirmation email to verify the confirmation reply in the owner's inbox.
+- Forward a real order confirmation email and check that the confirmation reply arrives. It needs
+  `ALERT_FROM_EMAIL` and `APP_BASE_URL` on `warranty-tracker-inbox`, with the same values as on
+  `warranty-tracker-alerts`. If no reply comes, look in the Worker's logs for
+  `inbox_reply_skipped_missing_from` or `inbox_reply_plan_restricted`.
+
+## Deploying
+
+**A push to `master` is the whole deploy.** Never list a deploy or migration command as a step for
+the owner to run.
+
+| Deployable | Deployed by | Command it runs |
+|---|---|---|
+| Pages app (`warranty-tracker`) | Pages git integration | `npm run build` |
+| `warranty-tracker-inbox` | Workers Builds | `npm run inbox:release` |
+| `warranty-tracker-alerts` | Workers Builds | `npm run alerts:release` |
+
+- Both `:release` commands run `scripts/deploy-worker.mjs`: apply remote D1 migrations, then deploy.
+  If the migration fails twice, nothing is deployed and the build is red.
+- Both Workers build on every push (no path filter), so a change in `shared/` cannot be missed.
+- **Pages does not wait for migrations.** It builds beside the Workers, so new Pages code can be live
+  shortly before its migration. Ship a migration that Pages code needs in an earlier push than the
+  code, and keep migrations additive.
+- Build settings live in Cloudflare (Worker -> Settings -> Builds), not in this repo. The build token
+  needs D1 Edit, which the token Cloudflare creates by default does not have.
+- Secrets are one-time setup and survive deploys. Inbox: `GEMINI_API_KEY`, `INBOX_ALLOWED_SENDERS`,
+  `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL` (declared but not read by the code), `APP_BASE_URL`.
+  Alerts: `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL`, `APP_BASE_URL`.
+- To check a deploy: Worker -> Deployments, or the build log, which shows the migration step.
 
 ## Layout
 
@@ -86,6 +112,7 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - `functions/api/`: `health.ts`, `extract.ts`, `alerts/index.ts`, `backup/export.ts`,
   `backup/restore.ts`, `inbox/` (`index.ts`, `[id].ts`, `[id]/approve.ts`,
   `[id]/attachments/[index].ts`), `cards/`, `retailers/`, `plans/`, and `items/`.
+- `scripts/deploy-worker.mjs`: migrations-then-deploy step that Workers Builds runs for each Worker.
 - `scripts/mint-mcp-token.mjs`: Local static MCP bearer token generator (clipboard delivery via
   `clip.exe`, PBKDF2-SHA256 hash output).
 - `src/`: React app (`App.tsx`, `api/client.ts`, `components/HomeActionQueue.tsx`,
@@ -98,7 +125,7 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   `styles.css`).
 - `tests/`: Vitest unit tests (`schemas.test.ts`, `api.test.ts`, `coverageEngine.test.ts`,
   `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`, `phase4.test.ts`,
-  `inboxReply.test.ts`).
+  `inboxReply.test.ts`, `deployWorker.test.ts`).
 - `public/`: `_headers`, `manifest.webmanifest`, `favicon.svg`.
 
 ## Rules (do not regress)
@@ -110,6 +137,7 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - Every deployed build must display the non-printing footer `Build <7-char sha>`.
 - Never leave the live app or API routes unauthenticated internet-reachable; verify 302 to
   Cloudflare Access on `/` and `/api/*` before calling any deploy done.
+- Never make a deploy depend on someone running a command; see "Deploying".
 - Never add a root catch-all `functions/[[path]].js` alongside `functions/index.js`.
 - Default git branch is `master`, never `main`.
 
