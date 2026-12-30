@@ -8,7 +8,7 @@ Cloudflare Cron Worker for proactive alerts.
 
 Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting work.
 
-## Status (as of 2026-12-28)
+## Status (as of 2026-12-30)
 
 - **Phase 0 — Foundation & Hosting**: **Signed off** by owner on 2026-12-28 (commit `608bbbf`).
 - **Phase 1 — Core Tracker, Coverage Engine & LLM Claim Packet**: **Signed off** by owner on
@@ -38,18 +38,27 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
     collapsible filters in Vault, edge-safe `Today` marker + legend in Coverage Timeline,
     drag-and-drop + `Ctrl+V` screenshot paste in AI Capture, drag-and-drop + image thumbnails in
     Evidence Vault, and responsive mobile/iPad header layout.
-  - Verified with `npm run typecheck`, `npm test` (37/37), `npm run build`, built-in headless
+  - Verified with `npm run typecheck`, `npm test`, `npm run build`, built-in headless
     Chromium preview check, and owner sign-off.
-- Test count: **37** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
+- **Capture Inbox Confirmation Replies (Issue #1, 2026-12-30)**: Implemented on branch
+  `mc/issue-1` (pending PR review, remote D1 migration `0003_inbox_reply_tracking.sql`, Worker
+  secret configuration, and live `npm run inbox:deploy` verification by owner).
+  - Added `[[send_email]]` binding `EMAIL` to `workers/inbox/wrangler.toml`, reply email rendering
+    (`workers/inbox/src/replyEmail.ts`), D1 reply-sent and dedupe tracking
+    (`migrations/0003_inbox_reply_tracking.sql`), allowlist-gated confirmation replies (success
+    summary with item name, estimated coverage/warranty end date when extracted, and `/#inbox`
+    link; or Needs Review notice on extraction/parse failure), non-fatal error handling including
+    `E_RECIPIENT_PLAN_RESTRICTED` logging, and redelivery duplicate-reply prevention.
+- Test count: **43** (`tests/schemas.test.ts`: 6, `tests/api.test.ts`: 6,
   `tests/coverageEngine.test.ts`: 6, `tests/claimPacket.test.ts`: 3, `tests/phase2.test.ts`: 6,
-  `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4) — all passing.
+  `tests/phase3.test.ts`: 6, `tests/phase4.test.ts`: 4, `tests/inboxReply.test.ts`: 6) — all passing.
 
 ## Where work picks up next
 
-- All planned phases (**Phases 0–4**) and the **UI Polish Pass** are implemented, deployed, and
-  signed off. Ready for a fresh session for any new features or real-world usage tweaks.
-- Optional follow-up: forward a real order confirmation email to the private capture address to
-  confirm end-to-end `warranty-tracker-inbox` → **Inbox** Needs Review → Vault approval.
+- After PR #1 is merged: apply remote D1 migration (`npm run db:migrate:remote`), set
+  `ALERT_FROM_EMAIL`, `ALERT_TO_EMAIL`, and `APP_BASE_URL` secrets on `warranty-tracker-inbox`
+  (matching `warranty-tracker-alerts`), deploy with `npm run inbox:deploy`, and forward a real
+  order confirmation email to verify the confirmation reply in the owner's inbox.
 
 ## Layout
 
@@ -57,8 +66,9 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
 - `AGENTS.md`: project state, handoff, and rules.
 - `CLAUDE.md`: single-line pointer `@AGENTS.md`.
 - `wrangler.toml`: Cloudflare Pages + D1 (`DB`) + R2 (`VAULT`) bindings.
-- `migrations/0001_initial.sql`, `migrations/0002_phase4.sql`: D1 SQLite schema for presets, items,
-  attachments, coverage layers, alert log, OAuth 2.1 tables, and inbox capture drafts.
+- `migrations/0001_initial.sql`, `migrations/0002_phase4.sql`,
+  `migrations/0003_inbox_reply_tracking.sql`: D1 SQLite schema for presets, items, attachments,
+  coverage layers, alert log, OAuth 2.1 tables, and inbox capture drafts with reply-sent tracking.
 - `shared/schemas.ts`, `shared/starterPresets.ts`, `shared/coverageEngine.ts`,
   `shared/claimReadiness.ts`, `shared/claimPacket.ts`, `shared/alertEngine.ts`,
   `shared/purchaseExtraction.ts`, `shared/mimeParser.ts`: Shared Zod schemas, starter presets,
@@ -66,8 +76,9 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   evaluation + email renderer, shared Gemini extractor, and pure-TS MIME email parser.
 - `workers/alerts/`: Standalone Cloudflare Cron Worker (`wrangler.toml`, `src/index.ts`) bound to
   D1 (`DB`) and Cloudflare Email Sending (`EMAIL`), running daily at 8:00 AM `America/Chicago`.
-- `workers/inbox/`: Standalone Cloudflare Email Routing Worker (`wrangler.toml`, `src/index.ts`)
-  bound to D1 (`DB`) and R2 (`VAULT`) for private order-email capture into `inbox_drafts`.
+- `workers/inbox/`: Standalone Cloudflare Email Routing Worker (`wrangler.toml`, `src/index.ts`,
+  `src/replyEmail.ts`) bound to D1 (`DB`), R2 (`VAULT`), and Cloudflare Email Sending (`EMAIL`)
+  for private order-email capture into `inbox_drafts` and confirmation replies.
 - `functions/_lib/`: Shared Pages Functions env types, JSON/Zod HTTP helpers, D1 row mappers,
   dual-auth OAuth 2.1/bearer module (`mcpAuth.ts`), and MCP JSON-RPC 2.0 server (`mcpServer.ts`).
 - `functions/.well-known/`, `functions/oauth/`, `functions/mcp.ts`: OAuth 2.1 discovery, DCR,
@@ -86,7 +97,8 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   `components/PlansTab.tsx`, `components/AlertsAndBackupTab.tsx`, `components/BuildFooter.tsx`,
   `styles.css`).
 - `tests/`: Vitest unit tests (`schemas.test.ts`, `api.test.ts`, `coverageEngine.test.ts`,
-  `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`, `phase4.test.ts`).
+  `claimPacket.test.ts`, `phase2.test.ts`, `phase3.test.ts`, `phase4.test.ts`,
+  `inboxReply.test.ts`).
 - `public/`: `_headers`, `manifest.webmanifest`, `favicon.svg`.
 
 ## Rules (do not regress)
@@ -148,3 +160,6 @@ Read `SPEC.md` and `C:\dev\dev-backup-scripts\AGENTS-global.md` before starting 
   sort/value summary/collapsible filters, Coverage Timeline legend + edge-safe Today tag, AI
   Capture drag-and-drop + `Ctrl+V` screenshot paste, Evidence Vault drag-and-drop + image
   thumbnails, and responsive mobile/iPad header fix).
+- 2026-12-30: Implemented Capture Inbox confirmation reply emails (`workers/inbox` `EMAIL` binding,
+  `migrations/0003_inbox_reply_tracking.sql`, D1 reply-sent dedupe, allowlist enforcement,
+  `E_RECIPIENT_PLAN_RESTRICTED` handling, and 6 new unit tests).
